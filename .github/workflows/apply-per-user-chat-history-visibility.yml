@@ -122,10 +122,11 @@ jobs:
             gsub(/[`[:space:]]/, "", remote_version)
             if (local_version != "" && remote_version == "") print local_version
           }' | sort)"
+          EXPECTED="$(printf '%s\\n' '20261209234000' '20261209234500' | sort)"
           test "$PENDING" = "$EXPECTED" || { echo "::error::Pending migration set changed; refusing apply."; exit 1; }
           supabase db push --dry-run --linked
 
-      - name: Apply the one approved migration
+      - name: Apply the reviewed migrations
         if: (github.event_name == 'push' || inputs.confirm_production_apply == true) && steps.validate.outputs.pending == 'true'
         env:
           WORKDIR: ${{ steps.workspace.outputs.workdir }}
