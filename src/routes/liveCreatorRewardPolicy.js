@@ -10,26 +10,41 @@ function validUuid(value) {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(value || ''));
 }
 
-function rewardPolicyAdminIds() {
-  return new Set(String(process.env.LIVE_ECONOMY_ADMIN_USER_IDS || '')
-    .split(',').map((value) => value.trim().toLowerCase())
-    .filter(validUuid));
+async function hasRewardPolicyPermission(actorId, permission) {
+  if (!supabaseAdmin || !validUuid(actorId)) return false;
+  const { data, error } = await supabaseAdmin.rpc('has_platform_admin_permission', {
+    p_actor_id: actorId, p_permission: permission,
+  });
+  if (error) throw error;
+  return data === true;
 }
 
-function requireRewardPolicyAdmin(req, res, next) {
-  const allowed = rewardPolicyAdminIds();
-  if (allowed.size === 0) return res.status(503).json({ error: 'Creator reward policy administration is not configured' });
-  if (!allowed.has(String(req.user?.id || '').toLowerCase())) {
-    return res.status(403).json({ error: 'Creator reward policy administrator access is required' });
+function requireRewardPolicyPermission(permission) {
+  return async (req, res, next) => {
+    try {
+      if (!supabaseAdmin) return res.status(503).json({ error: 'Finance permission service is unavailable' });
+      if (!await hasRewardPolicyPermission(req.user?.id, permission)) {
+        return res.status(403).json({ error: 'Your administrator role does not grant ' + permission });
+      }
+      return next();
+    } catch (error) {
+      console.error('[live-reward-policy] permission check failed:', error?.message || error);
+      return res.status(503).json({ error: 'Finance permission verification is temporarily unavailable' });
+    }
+  };
+}
+
+router.get('/access', async (req, res) => {
+  try {
+    const isAdmin = await hasRewardPolicyPermission(req.user?.id, 'finance.economy.read');
+    return res.json({ isAdmin });
+  } catch (error) {
+    console.error('[live-reward-policy] access check failed:', error?.message || error);
+    return res.status(503).json({ error: 'Finance permission verification is temporarily unavailable' });
   }
-  return next();
-}
+});
 
-router.get('/access', (req, res) => res.json({
-  isAdmin: rewardPolicyAdminIds().has(String(req.user?.id || '').toLowerCase()),
-}));
-
-router.get('/rules', requireRewardPolicyAdmin, async (_req, res) => {
+router.get('/rules', requireRewardPolicyPermission('finance.economy.read'), async (_req, res) => {
   try {
     const { data, error } = await supabaseAdmin.from('live_creator_reward_rules')
       .select('id,currency,creator_share_bps,clearance_hours,minimum_withdrawal_minor,is_active,created_by,created_at')
@@ -47,7 +62,7 @@ router.get('/rules', requireRewardPolicyAdmin, async (_req, res) => {
 });
 
 
-router.get('/tiers/audit', requireRewardPolicyAdmin, async (_req, res) => {
+router.get('/tiers/audit', requireRewardPolicyPermission('finance.economy.read'), async (_req, res) => {
   try {
     const { data, error } = await supabaseAdmin.from('live_creator_reward_tier_audit')
       .select('id,creator_id,admin_id,action,previous_tier_key,new_tier_key,creator_share_bps,reason,evidence_reference,created_at')
@@ -60,7 +75,7 @@ router.get('/tiers/audit', requireRewardPolicyAdmin, async (_req, res) => {
   }
 });
 
-router.get('/tiers', requireRewardPolicyAdmin, async (_req, res) => {
+router.get('/tiers', requireRewardPolicyPermission('finance.economy.read'), async (_req, res) => {
   try {
     const { data, error } = await supabaseAdmin.from('live_creator_reward_tier_assignments')
       .select('creator_id,tier_key,creator_share_bps,reason,evidence_reference,assigned_by,created_at,updated_at')
@@ -73,7 +88,7 @@ router.get('/tiers', requireRewardPolicyAdmin, async (_req, res) => {
   }
 });
 
-router.post('/tiers/:creatorId', requireRewardPolicyAdmin, async (req, res) => {
+router.post('/tiers/:creatorId', requireRewardPolicyPermission('finance.economy.manage'), async (req, res) => {
   if (!validUuid(req.params.creatorId)) return res.status(400).json({ error: 'Invalid creator id' });
   const { tierKey, reason, evidenceReference } = req.body || {};
   const evidence = typeof evidenceReference === 'string' ? evidenceReference.trim() : null;
@@ -104,7 +119,7 @@ router.post('/tiers/:creatorId', requireRewardPolicyAdmin, async (req, res) => {
   }
 });
 
-router.post('/rules', requireRewardPolicyAdmin, async (req, res) => {
+router.post('/rules', requireRewardPolicyPermission('finance.economy.manage'), async (req, res) => {
   const { creatorShareBps, clearanceHours, minimumWithdrawalMinor } = req.body || {};
   if (!Number.isSafeInteger(creatorShareBps) || creatorShareBps !== 7500
       || !Number.isSafeInteger(clearanceHours) || clearanceHours < 0 || clearanceHours > 720
@@ -126,7 +141,7 @@ router.post('/rules', requireRewardPolicyAdmin, async (req, res) => {
   }
 });
 
-router.post('/rules/:ruleId/activate', requireRewardPolicyAdmin, async (req, res) => {
+router.post('/rules/:ruleId/activate', requireRewardPolicyPermission('finance.economy.manage'), async (req, res) => {
   if (!validUuid(req.params.ruleId)) return res.status(400).json({ error: 'Invalid reward rule id' });
   if (req.body?.confirmation !== 'ACTIVATE_CREATOR_REWARD_RULE') {
     return res.status(400).json({ error: 'Explicit reward policy activation confirmation is required' });
