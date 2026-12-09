@@ -46,6 +46,40 @@ const router = express.Router();
 
 router.use(requireAuth, makeLimiter({ windowMs: 60 * 1000, max: 12, error: 'Call setup is rate-limited. Please wait before trying again.' }));
 
+router.post('/:callId/quality', makeLimiter({ windowMs: 60 * 1000, max: 8, error: 'Call quality reports are rate-limited.' }), async (req, res) => {
+  const callId = String(req.params.callId || '');
+  const body = req.body || {};
+  const platform = body.platform;
+  const sampleType = body.sampleType;
+  const connectionState = body.connectionState;
+  const iceState = body.iceState;
+  const optionalNumber = (value) => value === undefined || value === null || (typeof value === 'number' && Number.isFinite(value));
+  const optionalInteger = (value) => value === undefined || value === null || (Number.isInteger(value) && Number.isFinite(value));
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(callId)
+      || !['ios','android','web','unknown'].includes(platform)
+      || !['initial','periodic','final'].includes(sampleType)
+      || !['new','connecting','connected','disconnected','failed','closed','unknown'].includes(connectionState)
+      || !['new','checking','connected','completed','disconnected','failed','closed','unknown'].includes(iceState)
+      || !optionalNumber(body.rttMs) || !optionalNumber(body.jitterMs) || !optionalNumber(body.packetLossPct)
+      || !optionalNumber(body.availableOutgoingBitrateKbps) || !optionalInteger(body.connectionSetupMs)) {
+    return res.status(400).json({ error: 'Invalid call quality sample' });
+  }
+  try {
+    const { data, error } = await supabaseAdmin.rpc('record_call_quality_sample', {
+      p_call_id: callId, p_user_id: req.user.id, p_platform: platform, p_sample_type: sampleType,
+      p_connection_state: connectionState, p_ice_state: iceState, p_rtt_ms: body.rttMs ?? null,
+      p_jitter_ms: body.jitterMs ?? null, p_packet_loss_pct: body.packetLossPct ?? null,
+      p_available_outgoing_bitrate_kbps: body.availableOutgoingBitrateKbps ?? null,
+      p_connection_setup_ms: body.connectionSetupMs ?? null,
+    });
+    if (error) throw error;
+    return res.status(202).json({ accepted: data === true });
+  } catch (error) {
+    console.warn('[calls] quality sample rejected:', error?.message || error);
+    return res.status(400).json({ error: 'Call quality sample could not be accepted' });
+  }
+});
+
 // Either authenticated participant may mint a short-lived native-end token.
 // This covers caller-side outgoing sessions and callee-side incoming sessions
 // created from the Expo push fallback when native VoIP delivery is unavailable.
