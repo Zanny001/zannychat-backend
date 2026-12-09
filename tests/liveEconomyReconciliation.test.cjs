@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const root = path.join(__dirname, '..');
-const migration = fs.readFileSync(path.join(root, 'supabase/migrations/20261209010000_live_economy_reconciliation.sql'), 'utf8');
+const migration = fs.readFileSync(path.join(root, 'supabase/migrations/20261209055745_live_economy_reconciliation.sql'), 'utf8');
 const route = fs.readFileSync(path.join(root, 'src/routes/liveEconomyReconciliation.js'), 'utf8');
 const index = fs.readFileSync(path.join(root, 'src/index.js'), 'utf8');
 const workflow = fs.readFileSync(path.join(root, '.github/workflows/live-economy-reconciliation-migration.yml'), 'utf8');
@@ -55,7 +55,7 @@ test('production reconciliation migration requires explicit approval and exact p
   assert.match(workflow, /confirm_production_apply/);
   assert.match(workflow, /default: false/);
   assert.match(workflow, /if: inputs\.confirm_production_apply == true/);
-  assert.match(workflow, /EXPECTED="20261209010000"/);
+  assert.match(workflow, /EXPECTED="20261209055745"/);
   assert.match(workflow, /supabase db push --dry-run --linked/);
   assert.match(workflow, /supabase db push --linked --yes/);
 });
