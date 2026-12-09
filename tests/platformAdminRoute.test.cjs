@@ -134,7 +134,7 @@ test('user support routes scope cases to authenticated actor and hide internal n
   assert.match(source, /create_support_case/);
   assert.match(source, /reply_my_support_case/);
   assert.match(migration, /m\.internal_note=false/);
-  assert.match(migration, /RLS/);
+  assert.match(migration, /enable row level security/);
   assert.match(migration, /private\.platform_support_messages/);
   assert.match(migration, /grant execute on function public\.list_admin_support_messages/);
   assert.match(migration, /platform\.support\.case\.updated/);
