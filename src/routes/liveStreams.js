@@ -110,6 +110,46 @@ async function notifyLiveUsers(userIds, notification) {
   }
 }
 
+function streamInviteOutboxEnabled() {
+  return String(process.env.LIVE_STREAM_INVITE_OUTBOX_ENABLED || '').trim().toLowerCase() === 'true';
+}
+
+async function notifyLiveInviteDelivery(recipientId, invitedUserId, notification, notificationType) {
+  let acceptedByProvider = false;
+  try {
+    const result = await sendPushToUser(recipientId, notification);
+    acceptedByProvider = Number(result?.sent || 0) > 0;
+  } catch (error) {
+    console.error('[live] direct invitation push failed:', error?.message || 'provider error');
+  }
+  if (acceptedByProvider || !streamInviteOutboxEnabled()) return acceptedByProvider;
+
+  const { error } = await supabaseAdmin.rpc('queue_live_stream_invite_delivery', {
+    p_stream_id: notification?.data?.streamId,
+    p_invited_user_id: invitedUserId,
+    p_notification_type: notificationType,
+  });
+  if (error) {
+    console.error('[live] invitation delivery could not be queued:', error?.message || error);
+    return false;
+  }
+  return false;
+}
+
+async function notifyLiveInviteUsers(userIds, notification, notificationType) {
+  const ids = [...new Set((userIds || []).filter(validId))];
+  for (let offset = 0; offset < ids.length; offset += 20) {
+    const batch = ids.slice(offset, offset + 20);
+    const results = await Promise.allSettled(batch.map((userId) =>
+      notifyLiveInviteDelivery(userId, userId, notification, notificationType)));
+    results.forEach((result) => {
+      if (result.status === 'rejected') {
+        console.error('[live] invitation delivery failed:', result.reason?.message || result.reason);
+      }
+    });
+  }
+}
+
 async function notifyCreatorFollowers(creatorId, notification) {
   try {
     const { data, error } = await supabaseAdmin.from('live_creator_follows')
@@ -1001,11 +1041,11 @@ router.post('/', async (req, res) => {
     }
     const creatorName = req.user.user_metadata?.name || req.user.user_metadata?.full_name || 'A ZannyChat creator';
     if (visibility === 'private') {
-      await notifyLiveUsers(inviteeIds, {
+      await notifyLiveInviteUsers(inviteeIds, {
         title: 'Private LIVE invitation',
         body: creatorName + ' invited you to join ' + title + '.',
         data: { type: 'live_invitation', streamId: id, creatorId: req.user.id },
-      });
+      }, 'viewer_invitation');
     } else {
       await notifyCreatorFollowers(req.user.id, {
         title: creatorName + ' is LIVE',
@@ -1171,18 +1211,20 @@ router.post('/:streamId/invites', async (req, res) => {
     if (profileError) throw profileError;
     const existing = new Set((profiles || []).map((row) => row.id));
     if (invitees.some((id) => !existing.has(id))) return res.status(404).json({ error: 'One or more invitees do not exist' });
+    const invitationUpdatedAt = new Date().toISOString();
     const rows = invitees.map((userId) => ({
       stream_id: streamId, user_id: userId, invited_by: req.user.id,
       invitation_type: 'viewer', status: 'pending', requested_by: null,
+      updated_at: invitationUpdatedAt,
     }));
     const { error } = await supabaseAdmin.from('live_stream_invites').upsert(rows, { onConflict: 'stream_id,user_id,invitation_type' });
     if (error) throw error;
     const creatorName = req.user.user_metadata?.name || req.user.user_metadata?.full_name || 'A ZannyChat creator';
-    await notifyLiveUsers(invitees, {
+    await notifyLiveInviteUsers(invitees, {
       title: 'Private LIVE invitation',
       body: creatorName + ' invited you to join ' + stream.title + '.',
       data: { type: 'live_invitation', streamId, creatorId: req.user.id },
-    });
+    }, 'viewer_invitation');
     return res.json({ invited: invitees.length });
   } catch (error) {
     console.error('[live] invite creation failed:', error?.message || error);
@@ -1213,11 +1255,11 @@ router.post('/:streamId/guests/invite', makeLimiter({ windowMs: 60 * 1000, max: 
     }, { onConflict: 'stream_id,user_id,invitation_type' });
     if (inviteError) throw inviteError;
     const creatorName = req.user.user_metadata?.name || req.user.user_metadata?.full_name || 'The LIVE creator';
-    await notifyLiveUsers([userId], {
+    await notifyLiveInviteDelivery(userId, userId, {
       title: 'You are invited to the LIVE stage',
       body: creatorName + ' invited you to join the LIVE as a guest.',
       data: { type: 'live_guest_invitation', streamId, creatorId: req.user.id },
-    });
+    }, 'guest_invitation');
     return res.status(201).json({ invited: true, userId });
   } catch (error) {
     console.error('[live] direct guest invitation failed:', error?.message || error);
@@ -1254,14 +1296,15 @@ router.post('/:streamId/guest-requests', makeLimiter({ windowMs: 60 * 1000, max:
     const { error } = await supabaseAdmin.from('live_stream_invites').upsert({
       stream_id: streamId, user_id: req.user.id, invited_by: stream.creator_id,
       requested_by: req.user.id, invitation_type: 'guest', status: 'requested',
+      updated_at: new Date().toISOString(),
     }, { onConflict: 'stream_id,user_id,invitation_type' });
     if (error) throw error;
     const requesterName = req.user.user_metadata?.name || req.user.user_metadata?.full_name || 'A LIVE viewer';
-    await notifyLiveUsers([stream.creator_id], {
+    await notifyLiveInviteDelivery(stream.creator_id, req.user.id, {
       title: 'LIVE guest request',
       body: requesterName + ' requested to join your LIVE as a guest.',
       data: { type: 'live_guest_request', streamId, requesterId: req.user.id },
-    });
+    }, 'guest_request');
     return res.status(202).json({ requested: true });
   } catch (error) {
     console.error('[live] guest request failed:', error?.message || error);
@@ -1322,13 +1365,13 @@ router.patch('/:streamId/guest-requests/:userId', async (req, res) => {
       .select('user_id,status').maybeSingle();
     if (error) throw error;
     if (!data) return res.status(404).json({ error: 'Pending guest request not found' });
-    await notifyLiveUsers([userId], {
+    await notifyLiveInviteDelivery(userId, userId, {
       title: status === 'accepted' ? 'You can join as a LIVE guest' : 'LIVE guest request update',
       body: status === 'accepted'
         ? 'The creator approved your guest request. You can now join the LIVE as a guest.'
         : 'The creator declined your request to join the LIVE as a guest.',
       data: { type: 'live_guest_decision', streamId, creatorId: req.user.id, status },
-    });
+    }, 'guest_decision');
     return res.json({ request: data });
   } catch (error) {
     console.error('[live] guest request decision failed:', error?.message || error);
