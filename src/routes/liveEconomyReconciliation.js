@@ -44,6 +44,12 @@ router.get('/', async (req, res) => {
         purchasesEnabled: enabled('LIVE_PURCHASES_ENABLED'),
         riskWebhooksReady: enabled('LIVE_PURCHASES_RISK_WEBHOOKS_READY'),
         googlePlayBillingEnabled: enabled('LIVE_GOOGLE_PLAY_BILLING_ENABLED'),
+        googlePlayServiceAccountConfigured: Boolean(String(process.env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON || '').trim()),
+        googlePlayRtdnAudienceConfigured: Boolean(String(process.env.GOOGLE_PLAY_PUBSUB_AUDIENCE || '').trim()),
+        googlePlayRtdnPushAuthConfigured: Boolean(String(process.env.GOOGLE_PLAY_PUBSUB_SERVICE_ACCOUNT_EMAIL || '').trim()),
+        googlePlayRtdnReady: Boolean(String(process.env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON || '').trim())
+          && Boolean(String(process.env.GOOGLE_PLAY_PUBSUB_AUDIENCE || '').trim())
+          && Boolean(String(process.env.GOOGLE_PLAY_PUBSUB_SERVICE_ACCOUNT_EMAIL || '').trim()),
         payoutsEnabled: enabled('LIVE_PAYOUTS_ENABLED'),
         payoutProviderConfigured: Boolean(String(process.env.PAYSTACK_SECRET_KEY || '').trim()),
         payoutTransferOtpDisabled: enabled('LIVE_PAYOUTS_TRANSFER_OTP_DISABLED'),
