@@ -42,7 +42,7 @@ test('LIVE economy reconciliation checks Sparks, purchases, gifts, earnings and 
 });
 
 test('LIVE economy reconciliation API is authenticated, allowlisted, rate-limited and aggregate-only', () => {
-  assert.match(route, /router\.use\(requireAuth, makeLimiter/);
+  assert.match(route, /router\.use\(requireAdminSession, makeLimiter/);
   assert.match(route, /LIVE_ECONOMY_ADMIN_USER_IDS/);
   assert.match(route, /router\.get\('\/access'/);
   assert.match(route, /status\(403\)/);
