@@ -42,12 +42,70 @@ router.get('/rules', requireRewardPolicyAdmin, async (_req, res) => {
   }
 });
 
+
+router.get('/tiers/audit', requireRewardPolicyAdmin, async (_req, res) => {
+  try {
+    const { data, error } = await supabaseAdmin.from('live_creator_reward_tier_audit')
+      .select('id,creator_id,admin_id,action,previous_tier_key,new_tier_key,creator_share_bps,reason,evidence_reference,created_at')
+      .order('created_at', { ascending: false }).limit(100);
+    if (error) throw error;
+    return res.json({ audit: data || [] });
+  } catch (error) {
+    console.error('[live-reward-policy] tier audit lookup failed:', error?.message || error);
+    return res.status(503).json({ error: 'Creator reward tier audit is temporarily unavailable' });
+  }
+});
+
+router.get('/tiers', requireRewardPolicyAdmin, async (_req, res) => {
+  try {
+    const { data, error } = await supabaseAdmin.from('live_creator_reward_tier_assignments')
+      .select('creator_id,tier_key,creator_share_bps,reason,evidence_reference,assigned_by,created_at,updated_at')
+      .order('updated_at', { ascending: false }).limit(500);
+    if (error) throw error;
+    return res.json({ assignments: data || [], defaultTier: 'standard', defaultCreatorShareBps: 7500 });
+  } catch (error) {
+    console.error('[live-reward-policy] tier list failed:', error?.message || error);
+    return res.status(503).json({ error: 'Creator reward tier assignments are temporarily unavailable' });
+  }
+});
+
+router.post('/tiers/:creatorId', requireRewardPolicyAdmin, async (req, res) => {
+  if (!validUuid(req.params.creatorId)) return res.status(400).json({ error: 'Invalid creator id' });
+  const { tierKey, reason, evidenceReference } = req.body || {};
+  const evidence = typeof evidenceReference === 'string' ? evidenceReference.trim() : null;
+  if (!['standard', 'high_performing', 'elite'].includes(tierKey)
+      || typeof reason !== 'string' || reason.trim().length < 10 || reason.trim().length > 500
+      || (tierKey !== 'standard' && (!evidence || evidence.length < 3 || evidence.length > 120
+        || !/^[A-Za-z0-9._:/-]+$/.test(evidence)))
+      || (tierKey === 'standard' && evidence && (evidence.length > 120 || !/^[A-Za-z0-9._:/-]+$/.test(evidence)))) {
+    return res.status(400).json({ error: 'Provide a valid tier, a review reason, and an internal evidence reference for verified tiers' });
+  }
+  try {
+    const { data, error } = await supabaseAdmin.rpc('set_live_creator_reward_tier', {
+      p_admin_id: req.user.id,
+      p_creator_id: req.params.creatorId,
+      p_tier_key: tierKey,
+      p_reason: reason.trim(),
+      p_evidence_reference: evidence || null,
+    });
+    if (error) {
+      if (error.code === 'P0002') return res.status(404).json({ error: 'Creator account not found' });
+      if (error.code === '22023') return res.status(400).json({ error: error.message || 'Invalid creator tier assignment' });
+      throw error;
+    }
+    return res.status(200).json({ assignment: data });
+  } catch (error) {
+    console.error('[live-reward-policy] tier assignment failed:', error?.message || error);
+    return res.status(503).json({ error: 'Could not update the creator reward tier' });
+  }
+});
+
 router.post('/rules', requireRewardPolicyAdmin, async (req, res) => {
   const { creatorShareBps, clearanceHours, minimumWithdrawalMinor } = req.body || {};
-  if (!Number.isSafeInteger(creatorShareBps) || creatorShareBps < 1 || creatorShareBps > 10000
+  if (!Number.isSafeInteger(creatorShareBps) || creatorShareBps !== 7500
       || !Number.isSafeInteger(clearanceHours) || clearanceHours < 0 || clearanceHours > 720
       || !Number.isSafeInteger(minimumWithdrawalMinor) || minimumWithdrawalMinor <= 0) {
-    return res.status(400).json({ error: 'Provide a valid creator share (basis points), clearance period (hours), and minimum withdrawal (NGN minor units)' });
+    return res.status(400).json({ error: 'The standard reward rule must use a 75% creator share (7500 basis points), with a valid clearance period and minimum withdrawal in NGN minor units. Higher tiers are assigned through audited creator review.' });
   }
   try {
     const { data, error } = await supabaseAdmin.rpc('create_live_creator_reward_rule', {
