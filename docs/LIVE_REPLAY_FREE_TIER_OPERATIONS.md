@@ -32,6 +32,18 @@ The replay bucket is private. Playback uses a time-limited signed URL. The creat
 
 The monthly quota is reserved before Egress starts and finalized from the actual Egress duration. Failed/ambiguous starts retain or release quota through the recovery worker rather than silently granting extra minutes. The storage threshold is checked before each start; a failed/oversized output is removed.
 
+## Creator quota visibility API
+
+The authenticated `GET /live/replays/config` endpoint returns a read-only `quota` object for creator controls. It includes:
+
+- `monthStart`, `monthlyLimitSeconds`, `monthlyUsedSeconds`, `monthlyReservedSeconds`, `remainingSeconds`, and `remainingMinutes`.
+- `maxDurationSeconds`, `maxFileBytes`, `storageLimitBytes`, `storageBytes`, and `storageRemainingBytes`.
+- `retentionDays`, `activeReplay`, `resetPending`, `canStart`, and `blockedReason`.
+
+`blockedReason` is one of `available`, `disabled`, `active_replay`, `monthly_limit`, or `storage_limit`. If quota or storage accounting cannot be read, the route returns `quota: null`; creator clients must fail closed and disable new recording starts. A month rollover is presented as fresh only when no active reservation exists. An active reservation from a prior month remains blocked until the recovery/finalizer path completes.
+
+The quota response contains aggregate values only: no creator IDs, user IDs, storage object paths, bank data, or provider credentials. It is a display/guardrail contract, not an authorization bypass. The start endpoint and atomic database reservation remain authoritative even if a client has stale quota state.
+
 ## Current production observation (2026-12-09)
 
 - Render startup logs report `replayEnabled: true`.
