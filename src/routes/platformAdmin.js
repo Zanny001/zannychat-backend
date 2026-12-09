@@ -147,6 +147,19 @@ router.patch('/live/reports/:reportId', requirePlatformPermission('live.reports.
   }
 });
 
+router.get('/support/assignees', requirePlatformPermission('support.manage'), async (req, res) => {
+  try {
+    const { data, error } = await supabaseAdmin.rpc('list_support_assignees');
+    if (error) throw error;
+    await writeAuditEvent(req, { action: 'platform.support.assignees.read', targetType: 'support_assignee_directory',
+      metadata: { returnedCount: (data || []).length } });
+    return res.json({ assignees: data || [] });
+  } catch (error) {
+    console.error('[platform-admin] support assignee directory failed:', error?.message || error);
+    return res.status(503).json({ error: 'Support assignees are temporarily unavailable' });
+  }
+});
+
 router.get('/support/cases', requirePlatformPermission('support.read'), async (req, res) => {
   const query = typeof req.query.q === 'string' ? req.query.q.trim() : '';
   const status = typeof req.query.status === 'string' ? req.query.status : '';
