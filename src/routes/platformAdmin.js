@@ -68,6 +68,38 @@ async function countRows(table) {
   return { value: Number.isSafeInteger(count) ? count : null, available: Number.isSafeInteger(count) };
 }
 
+router.get('/creators', requirePlatformAdmin, async (req, res) => {
+  const query = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+  const limit = Number(req.query.limit || 25);
+  const offset = Number(req.query.offset || 0);
+  if ((query && (query.length < 2 || query.length > 64 || !/^[A-Za-z0-9 .-]+$/.test(query)))
+      || !Number.isInteger(limit) || limit < 1 || limit > 50
+      || !Number.isInteger(offset) || offset < 0 || offset > 10000) {
+    return res.status(400).json({ error: 'Provide a valid creator search and pagination.' });
+  }
+  if (!supabaseAdmin) return res.status(503).json({ error: 'Creator directory is unavailable' });
+  try {
+    const { data, error } = await supabaseAdmin.rpc('list_admin_creators', {
+      p_query: query || null, p_limit: limit, p_offset: offset,
+    });
+    if (error) throw error;
+    await writeAuditEvent(req, {
+      action: 'platform.creators.search',
+      targetType: 'creator_directory',
+      metadata: { queryLength: query.length, returnedCount: (data || []).length, limit, offset },
+    });
+    const total = Number.isSafeInteger(data?.[0]?.total_count) ? data[0].total_count : null;
+    return res.json({
+      creators: (data || []).map(({ total_count, ...creator }) => creator),
+      pagination: { limit, offset, total, hasMore: total === null ? (data || []).length === limit : offset + (data || []).length < total },
+      observedAt: new Date().toISOString(),
+    });
+  } catch (error) {
+    console.error('[platform-admin] creator directory query failed:', error?.message || error);
+    return res.status(503).json({ error: 'Creator directory is temporarily unavailable' });
+  }
+});
+
 router.get('/users', requirePlatformAdmin, async (req, res) => {
   const query = typeof req.query.q === 'string' ? req.query.q.trim() : '';
   const limit = Number(req.query.limit || 25);
