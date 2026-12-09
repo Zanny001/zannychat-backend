@@ -47,7 +47,7 @@ jobs:
           # source control, so including the whole migration directory creates false
           # pending entries for changes that are already deployed. Keep this workspace
           # intentionally limited to the one additive migration approved by this run.
-          cp supabase/migrations/20261209110500_live_creator_revenue_share_tiers.sql "$WORKDIR/supabase/migrations/"
+          cp supabase/migrations/20261209131427_live_creator_revenue_share_tiers.sql "$WORKDIR/supabase/migrations/"
           cat > "$WORKDIR/supabase/config.toml" <<'TOML'
           project_id = "zannychat-live-revenue-share-apply"
           [db.migrations]
@@ -71,7 +71,7 @@ jobs:
             gsub(/[`[:space:]]/, "", remote_version)
             if (local_version != "" && remote_version == "") print local_version
           }' | sort)"
-          EXPECTED="20261209110500"
+          EXPECTED="20261209131427"
           if [ "$PENDING" != "$EXPECTED" ]; then
             echo "::error::Production pending migration set changed; refusing apply."
             printf 'Expected:\n%s\nActual:\n%s\n' "$EXPECTED" "$PENDING"
