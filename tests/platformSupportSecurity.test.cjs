@@ -136,3 +136,12 @@ test('staff attachment links validate case and owner path segments before signin
   assert.match(adminRoute, /createSignedUrl\(path, 600\)/);
   assert.match(customerRoute, /path\.startsWith\(caseId \+ '\/' \+ userId \+ '\/'\)/);
 });
+
+
+test('premium support migration is one complete transaction with three closed storage policies', () => {
+  const migration = read('supabase/migrations/20261209230000_support_auto_ack_and_case_archive.sql');
+  assert.equal((migration.match(/commit;/gi) || []).length, 1);
+  assert.equal((migration.match(/create policy /gi) || []).length, 3);
+  assert.equal((migration.match(/drop function if exists public\.list_my_support_messages/gi) || []).length, 1);
+  assert.match(migration, /and name ~ '\^\[0-9a-f-\]\{36\}\/\[0-9a-f-\]\{36\}\/\[0-9a-f-\]\{36\}_\[A-Za-z0-9._-\]\{1,120\}\$'\n\);/);
+});
