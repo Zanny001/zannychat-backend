@@ -227,7 +227,7 @@ test('whole-room LIVE termination is super-admin scoped, reason-required, audite
   assert.match(route, /outcome: 'failure'/);
   assert.match(route, /reason\.length < 5/);
   assert.doesNotMatch(route, /LIVE_PAYOUT_ADMIN_USER_IDS/);
-  const migration = fs.readFileSync(path.join(root, 'supabase/migrations/20261209173000_live_room_admin_termination_permission.sql'), 'utf8');
+  const migration = fs.readFileSync(path.join(root, 'supabase/migrations/20261209174500_live_room_admin_termination_permission.sql'), 'utf8');
   assert.match(migration, /'super_admin','live\.rooms\.terminate'/);
   assert.doesNotMatch(migration, /trust_safety/);
 });
