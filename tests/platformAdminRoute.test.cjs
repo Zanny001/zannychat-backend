@@ -28,7 +28,7 @@ test('platform overview returns only bounded aggregate counts and preserves unav
   assert.match(route, /registeredUsers/);
   assert.match(route, /reportsReceived/);
   assert.match(route, /observedAt/);
-  assert.match(route, /No private records/);
+  assert.match(route, /Counts are exact database aggregates/);
   assert.doesNotMatch(route, /\.select\('\*'/);
   assert.doesNotMatch(route, /message.*body|email|account_number|service_role_key/i);
 });
