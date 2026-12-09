@@ -432,6 +432,22 @@ router.post('/support/cases/:caseId/messages', requirePlatformPermission('suppor
 });
 
 
+router.get('/security/posture', requirePlatformPermission('platform.security.read'), async (req, res) => {
+  try {
+    const { data, error } = await supabaseAdmin.rpc('get_admin_security_posture');
+    if (error) throw error;
+    await writeAuditEvent(req, {
+      action: 'platform.security.posture.read',
+      targetType: 'platform_security_posture',
+      metadata: {},
+    });
+    return res.json({ posture: data || null, observedAt: new Date().toISOString() });
+  } catch (error) {
+    console.error('[platform-admin] security posture failed:', error?.message || error);
+    return res.status(503).json({ error: 'Platform security posture is temporarily unavailable' });
+  }
+});
+
 router.get('/analytics', requirePlatformPermission('platform.analytics.read'), async (req, res) => {
   const parsedDays = Number.parseInt(String(req.query.days || '7'), 10);
   const days = Number.isInteger(parsedDays) ? Math.max(1, Math.min(parsedDays, 30)) : 7;
