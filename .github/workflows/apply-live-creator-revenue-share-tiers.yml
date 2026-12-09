@@ -1,10 +1,10 @@
-name: Apply LIVE creator revenue-share tier migration
+name: Verify LIVE creator revenue-share tier migration
 
 on:
   workflow_dispatch:
     inputs:
-      confirm_production_apply:
-        description: "Confirm applying the reviewed creator revenue-share tier migration to production"
+      confirm_production_verification:
+        description: "Confirm verifying the creator revenue-share tier migration in production"
         required: true
         type: boolean
         default: false
@@ -17,9 +17,9 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  apply:
-    name: Apply one reviewed LIVE revenue-share migration
-    if: inputs.confirm_production_apply == true
+  verify:
+    name: Verify LIVE revenue-share migration history
+    if: inputs.confirm_production_verification == true
     runs-on: ubuntu-latest
     environment: production
     env:
@@ -36,27 +36,22 @@ jobs:
           test -n "$SUPABASE_ACCESS_TOKEN"
           test -n "$SUPABASE_DB_PASSWORD"
           supabase --version
-      - name: Build isolated migration workspace
+      - name: Build isolated migration verification workspace
         id: workspace
         run: |
           set -euo pipefail
           WORKDIR="$(mktemp -d "${RUNNER_TEMP}/zannychat-reward-tiers.XXXXXX")"
           mkdir -p "$WORKDIR/supabase/migrations"
-          # This production database already contains the LIVE monetization schema.
-          # Historical migration filenames were later normalized/re-timestamped in
-          # source control, so including the whole migration directory creates false
-          # pending entries for changes that are already deployed. Keep this workspace
-          # intentionally limited to the one additive migration approved by this run.
           cp supabase/migrations/20261209131427_live_creator_revenue_share_tiers.sql "$WORKDIR/supabase/migrations/"
           cat > "$WORKDIR/supabase/config.toml" <<'TOML'
-          project_id = "zannychat-live-revenue-share-apply"
+          project_id = "zannychat-live-revenue-share-verify"
           [db.migrations]
           enabled = true
           [db.seed]
           enabled = false
           TOML
           printf 'workdir=%s\n' "$WORKDIR" >> "$GITHUB_OUTPUT"
-      - name: Confirm the exact production pending migration set
+      - name: Verify production migration history
         env:
           WORKDIR: ${{ steps.workspace.outputs.workdir }}
         run: |
@@ -65,38 +60,18 @@ jobs:
           supabase link --project-ref vithpppgyjmazxvogvno --password "$SUPABASE_DB_PASSWORD"
           MIGRATION_LIST="$(supabase migration list --linked)"
           printf '%s\n' "$MIGRATION_LIST"
-          PENDING="$(printf '%s\n' "$MIGRATION_LIST" | awk -F'|' '/^[[:space:]]*`?[0-9]+`?[[:space:]]*\|/ {
-            local_version=$1; remote_version=$2
-            gsub(/[`[:space:]]/, "", local_version)
-            gsub(/[`[:space:]]/, "", remote_version)
-            if (local_version != "" && remote_version == "") print local_version
-          }' | sort)"
           EXPECTED="20261209131427"
-          if [ "$PENDING" != "$EXPECTED" ]; then
-            echo "::error::Production pending migration set changed; refusing apply."
-            printf 'Expected:\n%s\nActual:\n%s\n' "$EXPECTED" "$PENDING"
-            exit 1
-          fi
-          supabase db push --dry-run --linked
-      - name: Apply reviewed migration
-        env:
-          WORKDIR: ${{ steps.workspace.outputs.workdir }}
-        run: |
-          set -euo pipefail
-          cd "$WORKDIR"
-          supabase db push --linked --yes
-      - name: Verify production migration history
-        env:
-          WORKDIR: ${{ steps.workspace.outputs.workdir }}
-        run: |
-          set -euo pipefail
-          cd "$WORKDIR"
-          MIGRATION_LIST="$(supabase migration list --linked)"
-          printf '%s\n' "$MIGRATION_LIST"
+          REMOTE_APPLIED="$(printf '%s\n' "$MIGRATION_LIST" | awk -F'|' -v expected="$EXPECTED" '/^[[:space:]]*`?[0-9]+`?[[:space:]]*\|/ {
+            local_version=$1; remote_version=$2
+            gsub(/[`[:space:]]/, "", local_version)
+            gsub(/[`[:space:]]/, "", remote_version)
+            if (remote_version == expected) print remote_version
+          }')"
+          test "$REMOTE_APPLIED" = "$EXPECTED" || { echo "::error::Expected production migration is not recorded"; exit 1; }
           PENDING="$(printf '%s\n' "$MIGRATION_LIST" | awk -F'|' '/^[[:space:]]*`?[0-9]+`?[[:space:]]*\|/ {
             local_version=$1; remote_version=$2
             gsub(/[`[:space:]]/, "", local_version)
             gsub(/[`[:space:]]/, "", remote_version)
             if (local_version != "" && remote_version == "") print local_version
           }' | sort)"
-          test -z "$PENDING" || { echo "::error::Unexpected pending migrations remain"; printf '%s\n' "$PENDING"; exit 1; }
+          test -z "$PENDING" || { echo "::error::Unexpected pending migration remains"; printf '%s\n' "$PENDING"; exit 1; }
