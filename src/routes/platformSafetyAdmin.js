@@ -31,6 +31,21 @@ async function recordRead(req, action, metadata) {
   if (error) throw error;
 }
 
+async function listEligibleSafetyAssignees() {
+  const { data, error } = await supabaseAdmin.rpc('list_platform_admin_staff', {
+    p_limit: 100, p_offset: 0,
+  });
+  if (error) throw error;
+  return (data || []).filter((member) => member.enabled === true
+    && ['trust_safety', 'super_admin'].includes(member.role_key))
+    .map((member) => ({
+      user_id: member.user_id,
+      name: member.name || null,
+      username: member.username || null,
+      role_key: member.role_key,
+    }));
+}
+
 function pagination(req, defaultLimit = 25) {
   const limit = Number(req.query.limit || defaultLimit);
   const offset = Number(req.query.offset || 0);
@@ -44,6 +59,16 @@ function sendRpcError(res, error, fallback) {
   console.error('[platform-safety-admin] operation failed:', { code: error?.code || null, message: error?.message || 'unknown' });
   return res.status(503).json({ error: fallback });
 }
+
+router.get('/assignees', requirePlatformPermission('safety.case.manage'), async (req, res) => {
+  try {
+    const assignees = await listEligibleSafetyAssignees();
+    await recordRead(req, 'platform.safety.assignees.read', { returnedCount: assignees.length });
+    return res.json({ assignees, observedAt: new Date().toISOString() });
+  } catch (error) {
+    return sendRpcError(res, error, 'Trust & Safety assignees are temporarily unavailable.');
+  }
+});
 
 router.get('/reports', requirePlatformPermission('safety.read'), async (req, res) => {
   const page = pagination(req);
@@ -94,11 +119,20 @@ router.patch('/cases/:caseId', requirePlatformPermission('safety.case.manage'), 
   if (!UUID.test(caseId) || !STATUSES.has(status)
       || (severity !== null && !SEVERITIES.has(severity))
       || (category !== null && !CATEGORIES.has(category))
-      || (assignedTo !== null && (!UUID.test(assignedTo) || !platformAdminIds().has(assignedTo.toLowerCase())))
+      || (assignedTo !== null && !UUID.test(assignedTo))
       || typeof reason !== 'string' || reason.trim().length < 5 || reason.trim().length > 500) {
     return res.status(400).json({ error: 'Provide valid case changes and a reason of 5–500 characters.' });
   }
   try {
+    if (assignedTo !== null) {
+      const eligibleAssignees = await listEligibleSafetyAssignees();
+      const eligibleAssignee = eligibleAssignees.some((member) =>
+        String(member.user_id || '').toLowerCase() === assignedTo.toLowerCase()
+      );
+      if (!eligibleAssignee) {
+        return res.status(400).json({ error: 'Safety cases can only be assigned to enabled Trust & Safety staff or super administrators.' });
+      }
+    }
     const { data, error } = await supabaseAdmin.rpc('update_admin_safety_case', {
       p_actor_id: req.user.id, p_case_id: caseId, p_status: status,
       p_severity: severity, p_category: category, p_assigned_to: assignedTo, p_reason: reason.trim(),

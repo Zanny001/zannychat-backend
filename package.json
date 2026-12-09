@@ -76,7 +76,8 @@
     "test:apple-storekit": "node --test tests/appleStoreBilling.test.cjs",
     "test:apple-provider-fee": "node --test tests/appleProviderFeeSettlement.test.cjs",
     "test:independent-admin-auth": "node --test tests/independentAdminAuth.test.cjs",
-    "test:call-quality-telemetry": "node --test tests/callQualityTelemetry.test.cjs"
+    "test:call-quality-telemetry": "node --test tests/callQualityTelemetry.test.cjs",
+    "test:platform-safety-admin": "node --test tests/platformSafetyAdminRoute.test.cjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.45.0",
