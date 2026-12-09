@@ -2,7 +2,7 @@ const express = require('express');
 const { requireAdminSession } = require('../middleware/requireAdminSession');
 const { makeLimiter } = require('../middleware/rateLimit');
 const { supabaseAdmin } = require('../config/supabaseAdmin');
-const { requirePlatformAdmin } = require('./platformAdmin');
+const { requirePlatformAdmin, platformAdminIds } = require('./platformAdmin');
 
 const router = express.Router();
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -94,7 +94,7 @@ router.patch('/cases/:caseId', async (req, res) => {
   if (!UUID.test(caseId) || !STATUSES.has(status)
       || (severity !== null && !SEVERITIES.has(severity))
       || (category !== null && !CATEGORIES.has(category))
-      || (assignedTo !== null && !UUID.test(assignedTo))
+      || (assignedTo !== null && (!UUID.test(assignedTo) || !platformAdminIds().has(assignedTo.toLowerCase())))
       || typeof reason !== 'string' || reason.trim().length < 5 || reason.trim().length > 500) {
     return res.status(400).json({ error: 'Provide valid case changes and a reason of 5–500 characters.' });
   }
