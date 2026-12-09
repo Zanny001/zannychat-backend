@@ -32,7 +32,7 @@ router.get('/summary', async (req, res) => {
 router.get('/history', async (req, res) => {
   try {
     const { data, error } = await supabaseAdmin.from('live_creator_earnings_ledger')
-      .select('id,entry_type,gross_minor,platform_fee_minor,net_minor,currency,status,available_at,created_at,stream_id')
+      .select('id,entry_type,gross_minor,platform_fee_minor,net_minor,creator_tier_key,creator_share_bps,currency,status,available_at,created_at,stream_id')
       .eq('creator_id', req.user.id).order('created_at', { ascending: false }).limit(50);
     if (error) throw error;
     return res.json({ entries: data || [] });
