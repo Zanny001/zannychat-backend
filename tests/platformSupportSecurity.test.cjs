@@ -104,7 +104,9 @@ test('customer support archive and hide states are per-user and preserve origina
 test('support attachments are private, case-scoped, MIME-restricted and signed only after ownership checks', () => {
   const migration = read('supabase/migrations/20261209230000_support_auto_ack_and_case_archive.sql');
   assert.match(migration, /support-attachments','support-attachments',false,10485760/);
-  assert.match(migration, /private\.can_access_support_attachment/);
+  assert.match(migration, /public\.can_access_support_attachment/);
+  assert.match(migration, /revoke all on function public\.can_access_support_attachment\(uuid\) from public,anon,authenticated/);
+  assert.match(migration, /grant execute on function public\.can_access_support_attachment\(uuid\) to authenticated/);
   assert.match(migration, /Support case owners can upload support attachments/);
   assert.match(migration, /Support case owners can read support attachments/);
   assert.match(migration, /p_attachments jsonb default '\[\]'/);
