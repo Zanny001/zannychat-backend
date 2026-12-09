@@ -36,7 +36,7 @@ test('catalogue admin API is allowlisted, rate-limited and requires explicit sta
 
 
 test('LIVE economy admin setup requires an exact Supabase Auth UUID and keeps payout review separate', () => {
-  assert.match(adminAccessDoc, /select id[\\s\\S]*from auth\\.users/);
+  assert.match(adminAccessDoc, /select id[\s\S]*from auth\.users/);
   assert.match(adminAccessDoc, /LIVE_ECONOMY_ADMIN_USER_IDS/);
   assert.match(adminAccessDoc, /comma-separated list of UUIDs/);
   assert.match(adminAccessDoc, /Do not set `LIVE_PAYOUT_ADMIN_USER_IDS` to `true`/);
