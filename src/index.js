@@ -265,8 +265,8 @@ app.get('/', (req, res) => {
 });
 
 app.use('/admin-auth', adminAuthRouter);
-app.use('/admin/platform', platformAdminRouter);
 app.use('/admin/platform/safety', platformSafetyAdminRouter);
+app.use('/admin/platform', platformAdminRouter);
 app.use('/health', healthRouter);
 app.use('/diagnostics', clientDiagnosticsRouter);
 app.use('/conversations', conversationsRouter);
