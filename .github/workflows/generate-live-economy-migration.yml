@@ -1,0 +1,37 @@
+name: Generate timestamped LIVE economy migration file
+
+on:
+  push:
+    branches:
+      - chore/generate-live-economy-migration-20261209
+
+permissions:
+  contents: read
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Supabase CLI
+        uses: supabase/setup-cli@v3
+        with:
+          version: v2.stable
+      - name: Generate migration using Supabase CLI
+        id: migration
+        run: |
+          set -euo pipefail
+          supabase migration new live_economy_reconciliation
+          FILE="$(find supabase/migrations -maxdepth 1 -type f -name '*_live_economy_reconciliation.sql' -printf '%f\n' | sort | tail -n 1)"
+          test -n "$FILE"
+          mkdir -p generated-migration
+          cp "supabase/migrations/$FILE" generated-migration/
+          printf 'filename=%s\n' "$FILE" >> "$GITHUB_OUTPUT"
+          echo "Generated migration: $FILE"
+      - name: Upload generated migration
+        uses: actions/upload-artifact@v4
+        with:
+          name: generated-live-economy-migration
+          path: generated-migration/
+          if-no-files-found: error
