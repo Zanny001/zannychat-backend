@@ -2,7 +2,9 @@ const express = require('express');
 const { requireAdminSession } = require('../middleware/requireAdminSession');
 const { makeLimiter } = require('../middleware/rateLimit');
 const { supabaseAdmin } = require('../config/supabaseAdmin');
-const { removeRoomParticipant } = require('../services/livekitRoomAdmin');
+const { removeRoomParticipant, deleteLiveKitRoom } = require('../services/livekitRoomAdmin');
+const { getLiveKitEgressConfig, listEgress, stopEgress } = require('../services/livekitEgress');
+const { clearLiveReplayStop } = require('../jobs/liveReplayWorker');
 const { sendPushToUser } = require('../config/pushClient');
 
 const router = express.Router();
@@ -771,6 +773,164 @@ router.get('/overview', requirePlatformPermission('platform.overview.read'), asy
   } catch (error) {
     console.error('[platform-admin] overview failed:', error?.message || error);
     return res.status(503).json({ error: 'Platform overview is temporarily unavailable' });
+  }
+});
+
+
+function egressMatchesReplay(info, replay) {
+  if (!replay.file_path) return false;
+  const request = info?.request || info?.egress || info?.roomComposite || info?.room_composite || {};
+  const outputs = request.outputs || request.fileOutputs || request.file_outputs || [];
+  const paths = outputs.map((output) => {
+    const file = output?.file || output?.config?.file || output;
+    return file?.filepath || file?.filePath || '';
+  });
+  const results = info?.fileResults || info?.file_results || [];
+  paths.push(...results.map((item) => item?.filename || item?.filepath || ''));
+  return paths.some((path) => path === replay.file_path || path.endsWith('/' + replay.file_path) || path.endsWith(replay.file_path));
+}
+
+async function stopAdminRoomReplays(streamId) {
+  const { data: replays, error } = await supabaseAdmin.from('live_stream_replays')
+    .select('id,egress_id,status,room_name,file_path')
+    .eq('stream_id', streamId)
+    .in('status', ['starting', 'recording'])
+    .limit(10);
+  if (error) throw error;
+  const rows = replays || [];
+  if (!rows.length) return { stopped: 0 };
+
+  const config = getLiveKitEgressConfig();
+  if (!config) throw new Error('LIVE replay Egress is not configured; room termination cleanup is pending');
+
+  let stopped = 0;
+  for (const replay of rows) {
+    if (!replay.room_name) throw new Error('An active LIVE replay has no room reference');
+    let egressId = replay.egress_id;
+    if (!egressId) {
+      const listed = await listEgress(replay.room_name, config, undefined, { active: false });
+      const match = (listed?.items || []).find((item) => egressMatchesReplay(item, replay));
+      egressId = match?.egress_id || match?.egressId || null;
+    }
+    if (!egressId) throw new Error('An active LIVE replay could not be matched to its Egress job');
+    try {
+      await stopEgress(egressId, config);
+    } catch (error) {
+      if (!String(error?.message || '').includes('HTTP 404')) throw error;
+    }
+    const { error: updateError } = await supabaseAdmin.from('live_stream_replays')
+      .update({ egress_id: egressId, status: 'processing' })
+      .eq('id', replay.id)
+      .in('status', ['starting', 'recording']);
+    if (updateError) throw updateError;
+    clearLiveReplayStop(replay.id);
+    stopped += 1;
+  }
+  return { stopped };
+}
+
+router.post('/live/rooms/:streamId/terminate', requirePlatformPermission('live.rooms.terminate'), async (req, res) => {
+  const streamId = String(req.params.streamId || '');
+  const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
+  if (!UUID.test(streamId) || reason.length < 5 || reason.length > 500) {
+    return res.status(400).json({ error: 'Provide a valid LIVE room and a reason of 5–500 characters.' });
+  }
+  if (!supabaseAdmin) return res.status(503).json({ error: 'LIVE room termination is unavailable' });
+
+  try {
+    const { data: stream, error: streamError } = await supabaseAdmin.from('live_streams')
+      .select('id,creator_id,title,status,room_name')
+      .eq('id', streamId).maybeSingle();
+    if (streamError) throw streamError;
+    if (!stream) return res.status(404).json({ error: 'LIVE room not found' });
+    if (!['live', 'ended'].includes(stream.status)) {
+      return res.status(409).json({ error: 'This LIVE room is not in a terminable state.' });
+    }
+    if (stream.status === 'live' && !stream.room_name) {
+      return res.status(503).json({ error: 'The LIVE media room reference is missing; termination was not started.' });
+    }
+
+    let participantIds = [];
+    let endedNow = false;
+    if (stream.status === 'live') {
+      await writeAuditEvent(req, {
+        action: 'platform.live.room.termination.requested',
+        targetType: 'live_room',
+        targetId: streamId,
+        reason,
+        metadata: { roomTitleLength: String(stream.title || '').length },
+      });
+      const { data: participants, error: participantError } = await supabaseAdmin.from('live_stream_participants')
+        .select('user_id').eq('stream_id', streamId).eq('status', 'joined').limit(1000);
+      if (!participantError) participantIds = [...new Set((participants || []).map((row) => row.user_id).filter((id) => UUID.test(String(id || ''))))];
+
+      const { data: ended, error: endError } = await supabaseAdmin.rpc('end_live_stream', {
+        p_stream_id: streamId,
+        p_creator_id: stream.creator_id,
+      });
+      if (endError) throw endError;
+      endedNow = ended === true;
+      if (!endedNow) {
+        const { data: current, error: currentError } = await supabaseAdmin.from('live_streams')
+          .select('status').eq('id', streamId).maybeSingle();
+        if (currentError) throw currentError;
+        if (current?.status !== 'ended') return res.status(409).json({ error: 'LIVE room state changed. Refresh before retrying.' });
+      }
+    }
+
+    if (endedNow) {
+      const recipients = participantIds.filter((id) => id !== stream.creator_id);
+      void Promise.allSettled(recipients.map((userId) => sendPushToUser(userId, {
+        title: 'LIVE has ended',
+        body: 'A ZannyChat safety administrator ended this LIVE broadcast.',
+        data: { type: 'live_stream_ended', streamId, administrator: true },
+      }))).then((results) => {
+        const failures = results.filter((result) => result.status === 'rejected').length;
+        if (failures) console.warn('[platform-admin] LIVE termination notifications were not all accepted', { streamId, failures });
+      });
+    }
+
+    const cleanup = await Promise.allSettled([
+      stopAdminRoomReplays(streamId),
+      stream.room_name ? deleteLiveKitRoom(stream.room_name) : Promise.resolve({ deleted: true, alreadyAbsent: true }),
+    ]);
+    const replayStopped = cleanup[0].status === 'fulfilled';
+    const roomDeleted = cleanup[1].status === 'fulfilled';
+    if (!replayStopped || !roomDeleted) {
+      await writeAuditEvent(req, {
+        action: 'platform.live.room.termination.cleanup',
+        targetType: 'live_room',
+        targetId: streamId,
+        reason,
+        outcome: 'failure',
+        metadata: {
+          replayStopped,
+          roomDeleted,
+          replayError: replayStopped ? null : String(cleanup[0].reason?.message || 'Replay cleanup failed').slice(0, 120),
+          roomError: roomDeleted ? null : String(cleanup[1].reason?.message || 'Room cleanup failed').slice(0, 120),
+        },
+      });
+      return res.status(503).json({
+        ended: true,
+        alreadyEnded: !endedNow,
+        replayStopped,
+        roomDeleted,
+        cleanupPending: true,
+        error: 'The LIVE session ended, but media cleanup is incomplete. Retry termination to finish cleanup.',
+      });
+    }
+
+    await writeAuditEvent(req, {
+      action: 'platform.live.room.terminated',
+      targetType: 'live_room',
+      targetId: streamId,
+      reason,
+      metadata: { replayStopped, roomDeleted, alreadyEnded: !endedNow },
+    });
+    return res.json({ ended: true, alreadyEnded: !endedNow, replayStopped, roomDeleted, cleanupPending: false });
+  } catch (error) {
+    console.error('[platform-admin] LIVE room termination failed:', error?.message || error);
+    return res.status(503).json({ error: 'LIVE room termination is temporarily unavailable. Retry after checking the room state.' });
   }
 });
 
