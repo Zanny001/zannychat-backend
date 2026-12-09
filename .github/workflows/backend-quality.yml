@@ -79,6 +79,7 @@ jobs:
           yarn run test:group-calls
           yarn run test:call-quality-telemetry
           yarn run test:platform-safety-admin
+          yarn run test:platform-analytics
 
       - name: Run LIVE and replay tests
         run: |
