@@ -2,7 +2,7 @@ const express = require('express');
 const { requireAdminSession } = require('../middleware/requireAdminSession');
 const { makeLimiter } = require('../middleware/rateLimit');
 const { supabaseAdmin } = require('../config/supabaseAdmin');
-const { requirePlatformAdmin, platformAdminIds } = require('./platformAdmin');
+const { requirePlatformPermission } = require('./platformAdmin');
 
 const router = express.Router();
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -15,7 +15,7 @@ router.use(requireAdminSession, makeLimiter({
   windowMs: 60 * 1000,
   max: 15,
   error: 'Trust and Safety administration requests are rate-limited.',
-}), requirePlatformAdmin);
+}));
 
 async function recordRead(req, action, metadata) {
   const { error } = await supabaseAdmin.rpc('record_admin_audit_event', {
@@ -45,7 +45,7 @@ function sendRpcError(res, error, fallback) {
   return res.status(503).json({ error: fallback });
 }
 
-router.get('/reports', async (req, res) => {
+router.get('/reports', requirePlatformPermission('safety.read'), async (req, res) => {
   const page = pagination(req);
   if (!page) return res.status(400).json({ error: 'Invalid report pagination.' });
   try {
@@ -58,7 +58,7 @@ router.get('/reports', async (req, res) => {
   }
 });
 
-router.get('/cases', async (req, res) => {
+router.get('/cases', requirePlatformPermission('safety.read'), async (req, res) => {
   const page = pagination(req);
   const status = typeof req.query.status === 'string' ? req.query.status : '';
   if (!page || (status && !STATUSES.has(status))) return res.status(400).json({ error: 'Invalid case filters or pagination.' });
@@ -72,7 +72,7 @@ router.get('/cases', async (req, res) => {
   }
 });
 
-router.post('/cases', async (req, res) => {
+router.post('/cases', requirePlatformPermission('safety.case.manage'), async (req, res) => {
   const { reportId, severity = 'medium', category = 'other' } = req.body || {};
   if (!UUID.test(String(reportId || '')) || !SEVERITIES.has(severity) || !CATEGORIES.has(category)) {
     return res.status(400).json({ error: 'Provide a valid report, severity and category.' });
@@ -88,7 +88,7 @@ router.post('/cases', async (req, res) => {
   }
 });
 
-router.patch('/cases/:caseId', async (req, res) => {
+router.patch('/cases/:caseId', requirePlatformPermission('safety.case.manage'), async (req, res) => {
   const { caseId } = req.params;
   const { status, severity = null, category = null, assignedTo = null, reason } = req.body || {};
   if (!UUID.test(caseId) || !STATUSES.has(status)
@@ -110,7 +110,7 @@ router.patch('/cases/:caseId', async (req, res) => {
   }
 });
 
-router.get('/cases/:caseId/notes', async (req, res) => {
+router.get('/cases/:caseId/notes', requirePlatformPermission('safety.read'), async (req, res) => {
   const { caseId } = req.params;
   const page = pagination(req, 50);
   if (!UUID.test(caseId) || !page || page.limit > 100) return res.status(400).json({ error: 'Invalid case or note pagination.' });
@@ -126,7 +126,7 @@ router.get('/cases/:caseId/notes', async (req, res) => {
   }
 });
 
-router.post('/cases/:caseId/notes', async (req, res) => {
+router.post('/cases/:caseId/notes', requirePlatformPermission('safety.case.manage'), async (req, res) => {
   const { caseId } = req.params;
   const note = typeof req.body?.note === 'string' ? req.body.note.trim() : '';
   if (!UUID.test(caseId) || note.length < 3 || note.length > 2000) {
