@@ -12,6 +12,7 @@ const internalRouter = require('./routes/internal');
 const liveKitEgressWebhookRouter = require('./routes/livekitEgressWebhook');
 const { startLiveReplayWorker } = require('./jobs/liveReplayWorker');
 const { startLiveEventReminderWorker } = require('./jobs/liveEventReminders');
+const { startLiveEventInviteDeliveryWorker } = require('./jobs/liveEventInviteDeliveries');
 const { startLiveStreamTimeoutWarningWorker } = require('./jobs/liveStreamTimeoutWorker');
 const { startLivePayoutReconciliationWorker } = require('./jobs/livePayoutReconciliationWorker');
 const { startLivePkBattleSettlementWorker } = require('./jobs/livePkBattleSettlementWorker');
@@ -319,6 +320,9 @@ if (require.main === module) {
     startAccountStorageCleanupWorker();
     startLiveReplayWorker();
     startLiveEventReminderWorker();
+    if (String(process.env.LIVE_EVENT_INVITE_OUTBOX_ENABLED || '').trim().toLowerCase() === 'true') {
+      startLiveEventInviteDeliveryWorker();
+    }
     startLiveStreamTimeoutWarningWorker();
     startLivePayoutReconciliationWorker();
     startLivePkBattleSettlementWorker();

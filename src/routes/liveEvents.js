@@ -13,6 +13,10 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 const CREATE_KEYS = new Set(['title','description','category','visibility','startsAt','durationMinutes','maxAttendees','inviteeIds']);
 const UPDATE_KEYS = new Set(['title','description','category','startsAt','durationMinutes','maxAttendees']);
 
+function inviteOutboxEnabled() {
+  return String(process.env.LIVE_EVENT_INVITE_OUTBOX_ENABLED || '').trim().toLowerCase() === 'true';
+}
+
 function isUuid(value) { return UUID.test(String(value || '')); }
 function parseSchedule(value) {
   if (typeof value !== 'string' || !Number.isFinite(Date.parse(value))) return null;
@@ -170,20 +174,34 @@ router.post('/events', makeLimiter({ windowMs: 60 * 60 * 1000, max: 5, error: 'E
     });
     if (error) throw error;
     if (!data) return res.status(429).json({error:'You can have up to five upcoming LIVE Events'});
+    let invitedCount = 0;
     if (inviteeIds.length) {
-      const rows=inviteeIds.map((invited_user_id)=>({event_id:data.id,invited_user_id,invited_by:req.user.id,status:'pending'}));
-      const {error:inviteError}=await supabaseAdmin.from('live_event_invites').insert(rows);
-      if (inviteError) {
-        await supabaseAdmin.from('live_events').update({status:'cancelled',updated_at:new Date().toISOString()})
-          .eq('id',data.id).eq('creator_id',req.user.id).eq('status','scheduled');
-        throw inviteError;
+      if (inviteOutboxEnabled()) {
+        const {data:queuedCount,error:queueError}=await supabaseAdmin.rpc('queue_live_event_invites',{
+          p_event_id:data.id,p_inviter_id:req.user.id,p_invitee_ids:inviteeIds,
+        });
+        if (queueError) {
+          await supabaseAdmin.from('live_events').update({status:'cancelled',updated_at:new Date().toISOString()})
+            .eq('id',data.id).eq('creator_id',req.user.id).eq('status','scheduled');
+          throw queueError;
+        }
+        invitedCount = Number(queuedCount || 0);
+      } else {
+        const rows=inviteeIds.map((invited_user_id)=>({event_id:data.id,invited_user_id,invited_by:req.user.id,status:'pending'}));
+        const {error:inviteError}=await supabaseAdmin.from('live_event_invites').insert(rows);
+        if (inviteError) {
+          await supabaseAdmin.from('live_events').update({status:'cancelled',updated_at:new Date().toISOString()})
+            .eq('id',data.id).eq('creator_id',req.user.id).eq('status','scheduled');
+          throw inviteError;
+        }
+        invitedCount = inviteeIds.length;
+        await Promise.allSettled(inviteeIds.map((userId)=>sendPushToUser(userId,{
+          title:'Private LIVE Event invitation',body:'You have been invited to '+data.title,
+          data:{type:'live_event_invitation',eventId:data.id,creatorId:req.user.id},
+        })));
       }
-      await Promise.allSettled(inviteeIds.map((userId)=>sendPushToUser(userId,{
-        title:'Private LIVE Event invitation',body:'You have been invited to '+data.title,
-        data:{type:'live_event_invitation',eventId:data.id,creatorId:req.user.id},
-      })));
     }
-    return res.status(201).json({event:shapeEvent(data),invitedCount:inviteeIds.length});
+    return res.status(201).json({event:shapeEvent(data),invitedCount});
   } catch(error) {
     console.error('[live-events] create failed:',error?.message||error);
     return res.status(503).json({error:'Could not schedule this LIVE Event'});
@@ -256,16 +274,24 @@ router.post('/events/:eventId/invites', async (req,res) => {
     if (inviteReadError) throw inviteReadError;
     const alreadyAccepted=new Set((existingInvites||[]).filter((row)=>row.status==='accepted').map((row)=>row.invited_user_id));
     const pendingInvitees=invitees.filter((id)=>!alreadyAccepted.has(id));
-    const rows=pendingInvitees.map((invited_user_id)=>({event_id:eventId,invited_user_id,invited_by:req.user.id,status:'pending',updated_at:new Date().toISOString()}));
-    if (rows.length) {
+    let invitedCount = 0;
+    if (pendingInvitees.length && inviteOutboxEnabled()) {
+      const {data:queuedCount,error:queueError}=await supabaseAdmin.rpc('queue_live_event_invites',{
+        p_event_id:eventId,p_inviter_id:req.user.id,p_invitee_ids:pendingInvitees,
+      });
+      if (queueError) throw queueError;
+      invitedCount = Number(queuedCount || 0);
+    } else if (pendingInvitees.length) {
+      const rows=pendingInvitees.map((invited_user_id)=>({event_id:eventId,invited_user_id,invited_by:req.user.id,status:'pending',updated_at:new Date().toISOString()}));
       const {error}=await supabaseAdmin.from('live_event_invites').upsert(rows,{onConflict:'event_id,invited_user_id'});
       if (error) throw error;
+      invitedCount = pendingInvitees.length;
+      await Promise.allSettled(pendingInvitees.map((userId)=>sendPushToUser(userId,{
+        title:'Private LIVE Event invitation',body:'You have been invited to '+event.title,
+        data:{type:'live_event_invitation',eventId,creatorId:req.user.id},
+      })));
     }
-    await Promise.allSettled(pendingInvitees.map((userId)=>sendPushToUser(userId,{
-      title:'Private LIVE Event invitation',body:'You have been invited to '+event.title,
-      data:{type:'live_event_invitation',eventId,creatorId:req.user.id},
-    })));
-    return res.status(200).json({invitedCount:pendingInvitees.length,alreadyAcceptedCount:alreadyAccepted.size});
+    return res.status(200).json({invitedCount,alreadyAcceptedCount:alreadyAccepted.size});
   } catch(error) {
     console.error('[live-events] invite failed:',error?.message||error);
     return res.status(503).json({error:'Could not send LIVE Event invitations'});

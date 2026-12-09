@@ -40,6 +40,8 @@ services:
         value: 'false'
       - key: LIVE_ECONOMY_ADMIN_USER_IDS
         sync: false
+      - key: LIVE_EVENT_INVITE_OUTBOX_ENABLED
+        value: 'false'
       - key: LIVE_PAYOUT_ADMIN_USER_IDS
         sync: false
       - key: LIVE_GOOGLE_PLAY_BILLING_ENABLED
