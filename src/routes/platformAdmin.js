@@ -147,6 +147,103 @@ router.patch('/live/reports/:reportId', requirePlatformPermission('live.reports.
   }
 });
 
+router.get('/support/cases', requirePlatformPermission('support.read'), async (req, res) => {
+  const query = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+  const status = typeof req.query.status === 'string' ? req.query.status : '';
+  const priority = typeof req.query.priority === 'string' ? req.query.priority : '';
+  const limit = Number(req.query.limit || 25);
+  const offset = Number(req.query.offset || 0);
+  if ((query && (query.length < 2 || query.length > 120))
+      || (status && !['open','in_progress','waiting_on_user','resolved','closed'].includes(status))
+      || (priority && !['low','normal','high','urgent'].includes(priority))
+      || !Number.isInteger(limit) || limit < 1 || limit > 50
+      || !Number.isInteger(offset) || offset < 0 || offset > 10000) {
+    return res.status(400).json({ error: 'Provide valid support filters and pagination.' });
+  }
+  try {
+    const { data, error } = await supabaseAdmin.rpc('list_admin_support_cases', {
+      p_query: query || null, p_status: status || null, p_priority: priority || null, p_limit: limit, p_offset: offset,
+    });
+    if (error) throw error;
+    await writeAuditEvent(req, { action: 'platform.support.cases.search', targetType: 'support_case_queue',
+      metadata: { queryLength: query.length, status: status || null, priority: priority || null, returnedCount: (data || []).length, limit, offset } });
+    const totalValue = data?.[0]?.total_count;
+    const total = totalValue === undefined ? null : Number(totalValue);
+    return res.json({ cases: (data || []).map(({ total_count, ...item }) => item),
+      pagination: { limit, offset, total: Number.isSafeInteger(total) ? total : null,
+        hasMore: Number.isSafeInteger(total) ? offset + (data || []).length < total : (data || []).length === limit },
+      observedAt: new Date().toISOString() });
+  } catch (error) {
+    console.error('[platform-admin] support case queue failed:', error?.message || error);
+    return res.status(503).json({ error: 'Support case queue is temporarily unavailable' });
+  }
+});
+
+router.get('/support/cases/:caseId', requirePlatformPermission('support.read'), async (req, res) => {
+  const caseId = String(req.params.caseId || '');
+  if (!UUID.test(caseId)) return res.status(400).json({ error: 'Invalid support case identifier' });
+  try {
+    const [{ data: cases, error: caseError }, { data: messages, error: messageError }] = await Promise.all([
+      supabaseAdmin.rpc('get_admin_support_case', { p_case_id: caseId }),
+      supabaseAdmin.rpc('list_admin_support_messages', { p_case_id: caseId }),
+    ]);
+    if (caseError) throw caseError;
+    if (messageError) throw messageError;
+    if (!cases?.[0]) return res.status(404).json({ error: 'Support case not found' });
+    await writeAuditEvent(req, { action: 'platform.support.case.read', targetType: 'support_case', targetId: caseId,
+      metadata: { messageCount: (messages || []).length } });
+    return res.json({ case: cases[0], messages: messages || [], observedAt: new Date().toISOString() });
+  } catch (error) {
+    console.error('[platform-admin] support case detail failed:', error?.message || error);
+    return res.status(503).json({ error: 'Support case detail is temporarily unavailable' });
+  }
+});
+
+router.patch('/support/cases/:caseId', requirePlatformPermission('support.manage'), async (req, res) => {
+  const caseId = String(req.params.caseId || '');
+  const status = req.body?.status === undefined ? null : req.body.status;
+  const priority = req.body?.priority === undefined ? null : req.body.priority;
+  const assignedStaffId = req.body?.assignedStaffId === undefined ? null : req.body.assignedStaffId;
+  const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
+  if (!UUID.test(caseId) || (status !== null && !['open','in_progress','waiting_on_user','resolved','closed'].includes(status))
+      || (priority !== null && !['low','normal','high','urgent'].includes(priority))
+      || (assignedStaffId !== null && !UUID.test(String(assignedStaffId)))
+      || reason.length < 5 || reason.length > 500 || (status === null && priority === null && assignedStaffId === null)) {
+    return res.status(400).json({ error: 'Provide a valid status, priority or assignee and a reason of at least 5 characters.' });
+  }
+  try {
+    const { data, error } = await supabaseAdmin.rpc('update_admin_support_case', {
+      p_case_id: caseId, p_actor_id: req.user.id, p_status: status, p_priority: priority,
+      p_assigned_staff_id: assignedStaffId, p_reason: reason,
+    });
+    if (error) throw error;
+    if (data !== true) return res.status(404).json({ error: 'Support case not found' });
+    return res.json({ updated: true });
+  } catch (error) {
+    console.error('[platform-admin] support case update failed:', error?.message || error);
+    return res.status(400).json({ error: error?.message?.includes('Assignee') ? 'Assignee must be an enabled support agent.' : 'Support case could not be updated.' });
+  }
+});
+
+router.post('/support/cases/:caseId/messages', requirePlatformPermission('support.manage'), async (req, res) => {
+  const caseId = String(req.params.caseId || '');
+  const body = typeof req.body?.body === 'string' ? req.body.body.trim() : '';
+  const internalNote = req.body?.internalNote === true;
+  if (!UUID.test(caseId) || body.length < 1 || body.length > 5000) {
+    return res.status(400).json({ error: 'Provide a valid case and message (1–5000 characters).' });
+  }
+  try {
+    const { data, error } = await supabaseAdmin.rpc('add_admin_support_message', {
+      p_case_id: caseId, p_actor_id: req.user.id, p_body: body, p_internal_note: internalNote,
+    });
+    if (error) throw error;
+    return res.status(201).json({ sent: true, messageId: data });
+  } catch (error) {
+    console.error('[platform-admin] support message failed:', error?.message || error);
+    return res.status(400).json({ error: 'Support message could not be sent.' });
+  }
+});
+
 router.get('/calls/diagnostics', requirePlatformPermission('calls.read'), async (req, res) => {
   const days = Number(req.query.days || 7);
   const limit = Number(req.query.limit || 25);
