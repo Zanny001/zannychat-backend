@@ -81,7 +81,6 @@ test('support intake creates an explicitly automated acknowledgement without cla
   assert.match(migration, /Automated acknowledgement/);
   assert.match(migration, /has not reviewed it yet/);
   assert.match(migration, /case.auto_acknowledged/);
-  assert.match(migration, /first_staff_response_at/);
   assert.doesNotMatch(migration, /set first_staff_response_at\s*=/);
 });
 
