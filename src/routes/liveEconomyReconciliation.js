@@ -16,6 +16,12 @@ router.use(requireAuth, makeLimiter({
   error: 'LIVE economy reconciliation requests are rate-limited.',
 }));
 
+router.get('/access', (req, res) => {
+  return res.json({
+    isAdmin: economyAdminIds().has(String(req.user?.id || '').toLowerCase()),
+  });
+});
+
 router.get('/', async (req, res) => {
   const allowed = economyAdminIds();
   if (allowed.size === 0) {
