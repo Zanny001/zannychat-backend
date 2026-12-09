@@ -9,6 +9,7 @@ const migration = fs.readFileSync(
   'utf8',
 );
 const index = fs.readFileSync(path.join(__dirname, '../src/index.js'), 'utf8');
+const migrationWorkflow = fs.readFileSync(path.join(__dirname, '../.github/workflows/apply-live-creator-payout-review-migration.yml'), 'utf8');
 
 test('payout review administration is disabled without an explicit UUID allowlist', () => {
   assert.match(route, /LIVE_PAYOUT_ADMIN_USER_IDS/);
@@ -46,4 +47,16 @@ test('review decisions and reviewer identity are stored in a service-role-only a
 
 test('admin payout review route is mounted behind authentication', () => {
   assert.match(index, /app\.use\('\/live\/admin\/payout-review', liveCreatorPayoutReviewRouter\)/);
+});
+
+
+test('creator payout review migration is guarded by an exact pending-set check and explicit apply confirmation', () => {
+  assert.match(migrationWorkflow, /workflow_dispatch/);
+  assert.match(migrationWorkflow, /confirm_production_apply/);
+  assert.match(migrationWorkflow, /default: false/);
+  assert.match(migrationWorkflow, /EXPECTED="20261209084500"/);
+  assert.match(migrationWorkflow, /supabase db push --dry-run --linked/);
+  assert.match(migrationWorkflow, /supabase db push --linked --yes/);
+  assert.match(migrationWorkflow, /if: inputs\.confirm_production_apply == true/);
+  assert.match(migrationWorkflow, /Refusing to continue: production pending migrations do not match/);
 });
