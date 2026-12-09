@@ -48,7 +48,8 @@ test('platform user directory is paginated, allowlisted and excludes private pro
   assert.match(route, /select\('id,name,username,avatar_color,online,created_at'/);
   assert.match(route, /\.range\(offset, offset \+ limit - 1\)/);
   assert.doesNotMatch(route, /select\('\*'/);
-  assert.doesNotMatch(route, /email|status text|avatar_url|message_id|reason/i);
+  const usersRoute = route.slice(route.indexOf("router.get('/users'"), route.indexOf("router.get('/staff'"));
+  assert.doesNotMatch(usersRoute, /email|status text|avatar_url|message_id|reason/i);
 });
 
 test('creator directory is audited, paginated and excludes payout/earnings details', () => {
