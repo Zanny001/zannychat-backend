@@ -35,6 +35,36 @@ function requirePlatformAdmin(req, res, next) {
   return next();
 }
 
+function requirePlatformPermission(permission) {
+  return async (req, res, next) => {
+    const actorId = String(req.user?.id || '').toLowerCase();
+    if (!platformAdminIds().has(actorId)) {
+      try {
+        await writeAuditEvent(req, { action: 'platform.permission.denied', targetType: 'platform_permission', outcome: 'denied', metadata: { permission } });
+      } catch (error) {
+        console.error('[platform-admin] denied permission audit failed:', error?.message || error);
+        return res.status(503).json({ error: 'Platform permission verification is temporarily unavailable' });
+      }
+      return res.status(403).json({ error: 'Platform administrator access is required' });
+    }
+    if (!supabaseAdmin) return res.status(503).json({ error: 'Platform permission service is unavailable' });
+    try {
+      const { data, error } = await supabaseAdmin.rpc('has_platform_admin_permission', {
+        p_actor_id: actorId, p_permission: permission,
+      });
+      if (error) throw error;
+      if (data !== true) {
+        await writeAuditEvent(req, { action: 'platform.permission.denied', targetType: 'platform_permission', outcome: 'denied', metadata: { permission } });
+        return res.status(403).json({ error: 'Your staff role does not grant this permission' });
+      }
+      return next();
+    } catch (error) {
+      console.error('[platform-admin] permission check failed:', error?.message || error);
+      return res.status(503).json({ error: 'Platform permission verification is temporarily unavailable' });
+    }
+  };
+}
+
 router.use((req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
 router.use(requireAdminSession, makeLimiter({
   windowMs: 60 * 1000,
@@ -43,13 +73,22 @@ router.use(requireAdminSession, makeLimiter({
 }));
 
 router.get('/access', async (req, res) => {
-  const isAdmin = platformAdminIds().has(String(req.user?.id || '').toLowerCase());
+  const actorId = String(req.user?.id || '').toLowerCase();
+  const allowlisted = platformAdminIds().has(actorId);
   try {
+    let isAdmin = false;
+    if (allowlisted && supabaseAdmin) {
+      const { data, error } = await supabaseAdmin.rpc('has_platform_admin_permission', {
+        p_actor_id: actorId, p_permission: 'platform.overview.read',
+      });
+      if (error) throw error;
+      isAdmin = data === true;
+    }
     await writeAuditEvent(req, {
       action: 'platform.access.check',
       targetType: 'platform_admin_access',
       outcome: isAdmin ? 'success' : 'denied',
-      metadata: {},
+      metadata: { allowlisted, rolePermissionGranted: isAdmin },
     });
     return res.json({ isAdmin });
   } catch (error) {
@@ -68,7 +107,7 @@ async function countRows(table) {
   return { value: Number.isSafeInteger(count) ? count : null, available: Number.isSafeInteger(count) };
 }
 
-router.get('/live/reports', requirePlatformAdmin, async (req, res) => {
+router.get('/live/reports', requirePlatformPermission('live.reports.read'), async (req, res) => {
   const status = typeof req.query.status === 'string' ? req.query.status : '';
   const limit = Number(req.query.limit || 25);
   const offset = Number(req.query.offset || 0);
@@ -100,7 +139,7 @@ router.get('/live/reports', requirePlatformAdmin, async (req, res) => {
   }
 });
 
-router.patch('/live/reports/:reportId', requirePlatformAdmin, async (req, res) => {
+router.patch('/live/reports/:reportId', requirePlatformPermission('live.reports.review'), async (req, res) => {
   const { reportId } = req.params;
   const { status, reason } = req.body || {};
   if (!UUID.test(reportId) || !['reviewing','resolved','dismissed'].includes(status)
@@ -121,7 +160,7 @@ router.patch('/live/reports/:reportId', requirePlatformAdmin, async (req, res) =
   }
 });
 
-router.get('/live/rooms', requirePlatformAdmin, async (req, res) => {
+router.get('/live/rooms', requirePlatformPermission('live.rooms.read'), async (req, res) => {
   const query = typeof req.query.q === 'string' ? req.query.q.trim() : '';
   const status = typeof req.query.status === 'string' ? req.query.status : '';
   const limit = Number(req.query.limit || 25);
@@ -155,7 +194,7 @@ router.get('/live/rooms', requirePlatformAdmin, async (req, res) => {
   }
 });
 
-router.get('/creators', requirePlatformAdmin, async (req, res) => {
+router.get('/creators', requirePlatformPermission('creators.read'), async (req, res) => {
   const query = typeof req.query.q === 'string' ? req.query.q.trim() : '';
   const limit = Number(req.query.limit || 25);
   const offset = Number(req.query.offset || 0);
@@ -187,7 +226,7 @@ router.get('/creators', requirePlatformAdmin, async (req, res) => {
   }
 });
 
-router.get('/users', requirePlatformAdmin, async (req, res) => {
+router.get('/users', requirePlatformPermission('people.read'), async (req, res) => {
   const query = typeof req.query.q === 'string' ? req.query.q.trim() : '';
   const limit = Number(req.query.limit || 25);
   const offset = Number(req.query.offset || 0);
@@ -221,7 +260,7 @@ router.get('/users', requirePlatformAdmin, async (req, res) => {
   }
 });
 
-router.get('/audit', requirePlatformAdmin, async (req, res) => {
+router.get('/audit', requirePlatformPermission('platform.audit.read'), async (req, res) => {
   const limit = Number(req.query.limit || 50);
   const offset = Number(req.query.offset || 0);
   const actorId = typeof req.query.actorId === 'string' ? req.query.actorId.trim() : '';
@@ -252,7 +291,7 @@ router.get('/audit', requirePlatformAdmin, async (req, res) => {
   }
 });
 
-router.get('/overview', requirePlatformAdmin, async (_req, res) => {
+router.get('/overview', requirePlatformPermission('platform.overview.read'), async (_req, res) => {
   const observedAt = new Date().toISOString();
   try {
     const [registeredUsers, reportsReceived] = await Promise.all([
@@ -278,4 +317,4 @@ router.get('/overview', requirePlatformAdmin, async (_req, res) => {
   }
 });
 
-module.exports = { router, platformAdminIds, requirePlatformAdmin };
+module.exports = { router, platformAdminIds, requirePlatformAdmin, requirePlatformPermission };
