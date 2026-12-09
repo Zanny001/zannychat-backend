@@ -38,15 +38,6 @@ function requirePlatformAdmin(req, res, next) {
 function requirePlatformPermission(permission) {
   return async (req, res, next) => {
     const actorId = String(req.user?.id || '').toLowerCase();
-    if (!platformAdminIds().has(actorId)) {
-      try {
-        await writeAuditEvent(req, { action: 'platform.permission.denied', targetType: 'platform_permission', outcome: 'denied', metadata: { permission } });
-      } catch (error) {
-        console.error('[platform-admin] denied permission audit failed:', error?.message || error);
-        return res.status(503).json({ error: 'Platform permission verification is temporarily unavailable' });
-      }
-      return res.status(403).json({ error: 'Platform administrator access is required' });
-    }
     if (!supabaseAdmin) return res.status(503).json({ error: 'Platform permission service is unavailable' });
     try {
       const { data, error } = await supabaseAdmin.rpc('has_platform_admin_permission', {
@@ -74,10 +65,9 @@ router.use(requireAdminSession, makeLimiter({
 
 router.get('/access', async (req, res) => {
   const actorId = String(req.user?.id || '').toLowerCase();
-  const allowlisted = platformAdminIds().has(actorId);
   try {
     let isAdmin = false;
-    if (allowlisted && supabaseAdmin) {
+    if (supabaseAdmin) {
       const { data, error } = await supabaseAdmin.rpc('has_platform_admin_permission', {
         p_actor_id: actorId, p_permission: 'platform.overview.read',
       });
@@ -88,7 +78,7 @@ router.get('/access', async (req, res) => {
       action: 'platform.access.check',
       targetType: 'platform_admin_access',
       outcome: isAdmin ? 'success' : 'denied',
-      metadata: { allowlisted, rolePermissionGranted: isAdmin },
+      metadata: { rolePermissionGranted: isAdmin },
     });
     return res.json({ isAdmin });
   } catch (error) {
@@ -285,7 +275,8 @@ router.put('/staff/:userId', requirePlatformPermission('platform.staff.manage'),
   const { roleKey, enabled, reason } = req.body || {};
   const roles = new Set(['super_admin','platform_operator','trust_safety','creator_operations','finance_analyst','payout_reviewer','support_agent','content_moderator','security_admin']);
   if (!UUID.test(userId) || !roles.has(roleKey) || typeof enabled !== 'boolean'
-      || typeof reason !== 'string' || reason.trim().length < 5 || reason.trim().length > 500) {
+      || typeof reason !== 'string' || reason.trim().length < 5 || reason.trim().length > 500
+      || (roleKey === 'super_admin' && !platformAdminIds().has(userId.toLowerCase()))) {
     return res.status(400).json({ error: 'Provide a valid staff role, enabled state and reason.' });
   }
   try {
