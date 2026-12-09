@@ -26,40 +26,90 @@ ALTER TABLE public.live_event_invite_deliveries ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.live_event_invite_deliveries FROM PUBLIC, anon, authenticated;
 GRANT ALL ON public.live_event_invite_deliveries TO service_role;
 
-CREATE OR REPLACE FUNCTION public.enqueue_live_event_invite_delivery()
-RETURNS trigger
+CREATE OR REPLACE FUNCTION public.queue_live_event_invites(
+  p_event_id uuid,
+  p_inviter_id uuid,
+  p_invitee_ids uuid[]
+)
+RETURNS integer
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path TO ''
 AS $function$
+DECLARE
+  v_event public.live_events%ROWTYPE;
+  v_invitee uuid;
+  v_updated_at timestamptz;
+  v_queued integer := 0;
 BEGIN
-  IF NEW.status = 'pending' THEN
-    INSERT INTO public.live_event_invite_deliveries (
-      event_id, invited_user_id, invitation_updated_at
-    ) VALUES (
-      NEW.event_id, NEW.invited_user_id, NEW.updated_at
-    )
-    ON CONFLICT (event_id, invited_user_id, invitation_updated_at) DO NOTHING;
+  IF p_event_id IS NULL OR p_inviter_id IS NULL
+    OR p_invitee_ids IS NULL OR cardinality(p_invitee_ids) < 1
+    OR cardinality(p_invitee_ids) > 25 THEN
+    RAISE EXCEPTION 'Choose between one and 25 invitees' USING ERRCODE = '22023';
   END IF;
-  RETURN NEW;
+
+  SELECT * INTO v_event
+  FROM public.live_events
+  WHERE id = p_event_id
+  FOR UPDATE;
+
+  IF NOT FOUND OR v_event.creator_id IS DISTINCT FROM p_inviter_id
+    OR v_event.visibility <> 'private'
+    OR v_event.status <> 'scheduled'
+    OR v_event.starts_at <= now() THEN
+    RAISE EXCEPTION 'Private LIVE Event is not accepting invitations' USING ERRCODE = '42501';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM unnest(p_invitee_ids) AS invitee(user_id)
+    WHERE invitee.user_id IS NULL OR invitee.user_id = p_inviter_id
+  ) THEN
+    RAISE EXCEPTION 'Invalid LIVE Event invitee' USING ERRCODE = '22023';
+  END IF;
+
+  FOR v_invitee IN
+    SELECT DISTINCT invitee.user_id
+    FROM unnest(p_invitee_ids) AS invitee(user_id)
+  LOOP
+    IF EXISTS (
+      SELECT 1 FROM public.blocked_users b
+      WHERE (b.blocker_id = p_inviter_id AND b.blocked_id = v_invitee)
+         OR (b.blocker_id = v_invitee AND b.blocked_id = p_inviter_id)
+    ) THEN
+      RAISE EXCEPTION 'A block relationship prevents this invitation' USING ERRCODE = '42501';
+    END IF;
+
+    v_updated_at := clock_timestamp();
+    INSERT INTO public.live_event_invites (
+      event_id, invited_user_id, invited_by, status, updated_at
+    ) VALUES (
+      p_event_id, v_invitee, p_inviter_id, 'pending', v_updated_at
+    )
+    ON CONFLICT (event_id, invited_user_id) DO UPDATE
+      SET invited_by = EXCLUDED.invited_by,
+          status = 'pending',
+          updated_at = EXCLUDED.updated_at
+      WHERE public.live_event_invites.status <> 'accepted'
+    RETURNING updated_at INTO v_updated_at;
+
+    IF FOUND THEN
+      INSERT INTO public.live_event_invite_deliveries (
+        event_id, invited_user_id, invitation_updated_at
+      ) VALUES (
+        p_event_id, v_invitee, v_updated_at
+      )
+      ON CONFLICT (event_id, invited_user_id, invitation_updated_at) DO NOTHING;
+      v_queued := v_queued + 1;
+    END IF;
+  END LOOP;
+
+  RETURN v_queued;
 END;
 $function$;
 
-REVOKE ALL ON FUNCTION public.enqueue_live_event_invite_delivery() FROM PUBLIC, anon, authenticated;
-
-DROP TRIGGER IF EXISTS live_event_invite_delivery_enqueue ON public.live_event_invites;
-CREATE TRIGGER live_event_invite_delivery_enqueue
-  AFTER INSERT OR UPDATE OF status, updated_at ON public.live_event_invites
-  FOR EACH ROW EXECUTE FUNCTION public.enqueue_live_event_invite_delivery();
-
--- Backfill currently pending invitations once; the unique key makes this safe to rerun.
-INSERT INTO public.live_event_invite_deliveries (
-  event_id, invited_user_id, invitation_updated_at
-)
-SELECT event_id, invited_user_id, updated_at
-FROM public.live_event_invites
-WHERE status = 'pending'
-ON CONFLICT (event_id, invited_user_id, invitation_updated_at) DO NOTHING;
+REVOKE ALL ON FUNCTION public.queue_live_event_invites(uuid, uuid, uuid[]) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.queue_live_event_invites(uuid, uuid, uuid[]) TO service_role;
 
 CREATE OR REPLACE FUNCTION public.claim_live_event_invite_deliveries(p_limit integer DEFAULT 50)
 RETURNS TABLE (
