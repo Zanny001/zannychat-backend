@@ -1,0 +1,140 @@
+name: Apply LIVE room termination permission
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_production_apply:
+        description: "Apply exactly migration 20261209173000 after the production dry-run passes"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zannychat-live-production-migrations
+  cancel-in-progress: false
+
+jobs:
+  migration:
+    name: Preview and apply the single LIVE termination permission migration
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+    steps:
+      - name: Check out backend repository
+        uses: actions/checkout@v4
+
+      - name: Set up Supabase CLI
+        uses: supabase/setup-cli@v3
+        with:
+          version: v2.stable
+
+      - name: Validate credentials
+        run: |
+          set -euo pipefail
+          test -n "$SUPABASE_ACCESS_TOKEN" || { echo "::error::Missing SUPABASE_ACCESS_TOKEN"; exit 1; }
+          test -n "$SUPABASE_DB_PASSWORD" || { echo "::error::Missing SUPABASE_DB_PASSWORD"; exit 1; }
+          supabase --version
+
+      - name: Build isolated migration workspace
+        id: workspace
+        run: |
+          set -euo pipefail
+          WORKDIR="$(mktemp -d "${RUNNER_TEMP}/zannychat-live-room-termination.XXXXXX")"
+          mkdir -p "$WORKDIR/supabase/migrations"
+          find supabase/migrations -maxdepth 1 -type f -name '20*.sql' \
+            ! -name '20261119180000_live_creator_preferences.sql' \
+            ! -name '20261119200000_live_events.sql' \
+            ! -name '20261119210000_fix_live_event_reminder_claim_ambiguity.sql' \
+            ! -name '20261119220000_live_stream_hard_timeout.sql' \
+            ! -name '20261120150000_live_replay_notification_claims.sql' \
+            -exec cp {} "$WORKDIR/supabase/migrations/" \;
+          for version in 0059 0065 0067 0069 0075; do
+            matches=(supabase/migrations/"${version}"*.sql)
+            test -f "${matches[0]}" || { echo "::error::Missing applied migration source $version"; exit 1; }
+            cp "${matches[0]}" "$WORKDIR/supabase/migrations/"
+          done
+          cat > "$WORKDIR/supabase/config.toml" <<'TOML'
+          project_id = "zannychat-live-room-termination"
+          [db.migrations]
+          enabled = true
+          [db.seed]
+          enabled = false
+          TOML
+          test -f "$WORKDIR/supabase/migrations/20261209173000_live_room_admin_termination_permission.sql"
+          printf 'workdir=%s\n' "$WORKDIR" >> "$GITHUB_OUTPUT"
+
+      - name: Link production and assert the exact pending migration
+        env:
+          WORKDIR: ${{ steps.workspace.outputs.workdir }}
+        run: |
+          set -euo pipefail
+          cd "$WORKDIR"
+          supabase link --project-ref vithpppgyjmazxvogvno --password "$SUPABASE_DB_PASSWORD"
+          MIGRATION_LIST="$(supabase migration list --linked)"
+          printf '%s\n' "$MIGRATION_LIST"
+          PENDING="$(printf '%s\n' "$MIGRATION_LIST" | awk -F'|' '/^[[:space:]]*`?[0-9]+`?[[:space:]]*\|/ {
+            local_version=$1; remote_version=$2
+            gsub(/[`[:space:]]/, "", local_version)
+            gsub(/[`[:space:]]/, "", remote_version)
+            if (local_version != "" && remote_version == "") print local_version
+          }' | sort)"
+          EXPECTED="20261209173000"
+          if [ "$PENDING" != "$EXPECTED" ]; then
+            echo "::error::Refusing production apply: expected exactly one reviewed pending migration."
+            printf 'Expected: %s\nActual:\n%s\n' "$EXPECTED" "$PENDING"
+            exit 1
+          fi
+          supabase db push --dry-run --linked
+
+      - name: Revalidate the exact pending set before apply
+        if: inputs.confirm_production_apply == true
+        env:
+          WORKDIR: ${{ steps.workspace.outputs.workdir }}
+        run: |
+          set -euo pipefail
+          cd "$WORKDIR"
+          MIGRATION_LIST="$(supabase migration list --linked)"
+          PENDING="$(printf '%s\n' "$MIGRATION_LIST" | awk -F'|' '/^[[:space:]]*`?[0-9]+`?[[:space:]]*\|/ {
+            local_version=$1; remote_version=$2
+            gsub(/[`[:space:]]/, "", local_version)
+            gsub(/[`[:space:]]/, "", remote_version)
+            if (local_version != "" && remote_version == "") print local_version
+          }' | sort)"
+          test "$PENDING" = "20261209173000" || { echo "::error::Pending migration set changed; refusing apply."; exit 1; }
+          supabase db push --dry-run --linked
+
+      - name: Apply the one approved migration
+        if: inputs.confirm_production_apply == true
+        env:
+          WORKDIR: ${{ steps.workspace.outputs.workdir }}
+        run: |
+          set -euo pipefail
+          cd "$WORKDIR"
+          supabase db push --linked --yes
+
+      - name: Verify production migration history
+        if: inputs.confirm_production_apply == true
+        env:
+          WORKDIR: ${{ steps.workspace.outputs.workdir }}
+        run: |
+          set -euo pipefail
+          cd "$WORKDIR"
+          MIGRATION_LIST="$(supabase migration list --linked)"
+          printf '%s\n' "$MIGRATION_LIST"
+          PENDING="$(printf '%s\n' "$MIGRATION_LIST" | awk -F'|' '/^[[:space:]]*`?[0-9]+`?[[:space:]]*\|/ {
+            local_version=$1; remote_version=$2
+            gsub(/[`[:space:]]/, "", local_version)
+            gsub(/[`[:space:]]/, "", remote_version)
+            if (local_version != "" && remote_version == "") print local_version
+          }' | sort)"
+          test -z "$PENDING" || { echo "::error::Unexpected pending migrations remain."; printf '%s\n' "$PENDING"; exit 1; }
+          echo "LIVE room termination permission migration is applied and history is clean."
+
+      - name: Confirm preview-only mode
+        if: inputs.confirm_production_apply != true
+        run: echo "Dry-run passed. No production schema changes were applied. Re-run with explicit confirmation to apply."
