@@ -46,17 +46,13 @@ router.post('/login', loginLimiter, async (req, res) => {
   const now = Math.floor(Date.now() / 1000);
   const expiresIn = 60 * 60 * 2;
   const jti = crypto.randomUUID();
-  const sessionRecordId = crypto.randomUUID();
   const sessionHash = crypto.createHash('sha256').update(jti).digest('hex');
   const expiresAt = new Date((now + expiresIn) * 1000).toISOString();
   try {
     const { data: registeredId, error: registerError } = await supabaseAdmin.rpc('register_platform_admin_session', {
       p_admin_id: admin.adminId, p_admin_email: admin.email, p_session_hash: sessionHash, p_expires_at: expiresAt,
     });
-    if (registerError || registeredId !== sessionRecordId) {
-      // Registry returns its generated UUID; use that exact value in the signed token.
-      if (registerError || typeof registeredId !== 'string') throw registerError || new Error('Session registry did not return an identifier');
-    }
+    if (registerError || typeof registeredId !== 'string') throw registerError || new Error('Session registry did not return an identifier');
     const token = signAdminToken({
       iss: ADMIN_AUTH_ISSUER, aud: ADMIN_AUTH_AUDIENCE, sub: admin.adminId,
       email: admin.email, role: 'admin', iat: now, exp: now + expiresIn,
