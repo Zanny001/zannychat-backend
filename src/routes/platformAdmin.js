@@ -250,6 +250,28 @@ router.get('/creators', requirePlatformPermission('creators.read'), async (req, 
   }
 });
 
+router.get('/users/:userId', requirePlatformPermission('people.read'), async (req, res) => {
+  const userId = String(req.params.userId || '').toLowerCase();
+  if (!UUID.test(userId)) return res.status(400).json({ error: 'Invalid user identifier' });
+  if (!supabaseAdmin) return res.status(503).json({ error: 'User detail is unavailable' });
+  try {
+    const { data, error } = await supabaseAdmin.rpc('get_admin_user_detail', { p_user_id: userId });
+    if (error) throw error;
+    const user = data?.[0];
+    if (!user) return res.status(404).json({ error: 'User not found' });
+    await writeAuditEvent(req, {
+      action: 'platform.people.detail.read',
+      targetType: 'platform_user',
+      targetId: userId,
+      metadata: { fields: ['profile_summary', 'conversation_count', 'call_counts', 'reports_received', 'live_activity', 'channel_count'] },
+    });
+    return res.json({ user, observedAt: new Date().toISOString() });
+  } catch (error) {
+    console.error('[platform-admin] user detail query failed:', error?.message || error);
+    return res.status(503).json({ error: 'User detail is temporarily unavailable' });
+  }
+});
+
 router.get('/users', requirePlatformPermission('people.read'), async (req, res) => {
   const query = typeof req.query.q === 'string' ? req.query.q.trim() : '';
   const limit = Number(req.query.limit || 25);
