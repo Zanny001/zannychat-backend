@@ -1,0 +1,38 @@
+const express = require('express');
+const { requireAuth } = require('../middleware/requireAuth');
+const { makeLimiter } = require('../middleware/rateLimit');
+const { supabaseAdmin } = require('../config/supabaseAdmin');
+
+const router = express.Router();
+
+function economyAdminIds() {
+  return new Set(String(process.env.LIVE_ECONOMY_ADMIN_USER_IDS || '')
+    .split(',').map((value) => value.trim().toLowerCase()).filter(Boolean));
+}
+
+router.use(requireAuth, makeLimiter({
+  windowMs: 60 * 1000,
+  max: 10,
+  error: 'LIVE economy reconciliation requests are rate-limited.',
+}));
+
+router.get('/', async (req, res) => {
+  const allowed = economyAdminIds();
+  if (allowed.size === 0) {
+    return res.status(503).json({ error: 'LIVE economy administration is not configured' });
+  }
+  if (!allowed.has(String(req.user?.id || '').toLowerCase())) {
+    return res.status(403).json({ error: 'LIVE economy administrator access is required' });
+  }
+
+  try {
+    const { data, error } = await supabaseAdmin.rpc('reconcile_live_economy');
+    if (error) throw error;
+    return res.json({ reconciliation: data || null });
+  } catch (error) {
+    console.error('[live-economy-reconciliation] failed:', error?.message || error);
+    return res.status(503).json({ error: 'LIVE economy reconciliation is temporarily unavailable' });
+  }
+});
+
+module.exports = router;
