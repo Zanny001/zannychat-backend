@@ -53,3 +53,10 @@ test('platform endpoints enforce least-privilege scopes and fail closed on permi
   assert.match(safety, /requirePlatformPermission\('safety.read'\)/);
   assert.match(safety, /requirePlatformPermission\('safety.case.manage'\)/);
 });
+
+test('staff assignment target must be an existing profile and cannot remove the final super administrator', () => {
+  const hardening = fs.readFileSync(path.join(root, 'supabase/migrations/20261209160227_validate_platform_admin_staff_targets.sql'), 'utf8');
+  assert.match(hardening, /exists \(select 1 from public\.profiles p where p\.id = p_user_id\)/);
+  assert.match(hardening, /Cannot disable or demote the last enabled super administrator/);
+  assert.match(hardening, /platform\.staff\.manage/);
+});
