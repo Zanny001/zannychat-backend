@@ -71,11 +71,11 @@ jobs:
           cd "$WORKDIR"
           supabase link --project-ref vithpppgyjmazxvogvno --password "$SUPABASE_DB_PASSWORD"
           MIGRATION_LIST="$(supabase migration list --linked)"
-          REMOTE_ONLY="$(printf '%s\n' "$MIGRATION_LIST" | awk -F'|' '/^[[:space:]]*`?[0-9]*`?[[:space:]]*\|/ {
+          REMOTE_ONLY="$(printf '%s\n' "$MIGRATION_LIST" | awk -F'|' 'NF >= 2 {
             local_version=$1; remote_version=$2
             gsub(/[`[:space:]]/, "", local_version)
             gsub(/[`[:space:]]/, "", remote_version)
-            if (local_version == "" && remote_version != "") print remote_version
+            if (local_version == "" && remote_version ~ /^[0-9]+$/) print remote_version
           }' | sort -u)"
           if [ -n "$REMOTE_ONLY" ]; then
             while IFS= read -r version; do
