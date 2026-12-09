@@ -147,6 +147,30 @@ router.patch('/live/reports/:reportId', requirePlatformPermission('live.reports.
   }
 });
 
+router.get('/calls/diagnostics', requirePlatformPermission('calls.read'), async (req, res) => {
+  const days = Number(req.query.days || 7);
+  const limit = Number(req.query.limit || 25);
+  if (![1, 7, 30].includes(days) || !Number.isInteger(limit) || limit < 1 || limit > 50) {
+    return res.status(400).json({ error: 'Choose a 1, 7 or 30 day window and a valid limit.' });
+  }
+  if (!supabaseAdmin) return res.status(503).json({ error: 'Call diagnostics are unavailable' });
+  try {
+    const { data, error } = await supabaseAdmin.rpc('list_admin_client_diagnostic_summary', {
+      p_sector: 'calls', p_days: days, p_limit: limit,
+    });
+    if (error) throw error;
+    await writeAuditEvent(req, {
+      action: 'platform.calls.diagnostics.read',
+      targetType: 'client_diagnostic_summary',
+      metadata: { sector: 'calls', days, returnedCount: (data || []).length, limit },
+    });
+    return res.json({ diagnostics: data || [], days, observedAt: new Date().toISOString() });
+  } catch (error) {
+    console.error('[platform-admin] call diagnostics query failed:', error?.message || error);
+    return res.status(503).json({ error: 'Call diagnostics are temporarily unavailable' });
+  }
+});
+
 router.get('/calls', requirePlatformPermission('calls.read'), async (req, res) => {
   const query = typeof req.query.q === 'string' ? req.query.q.trim() : '';
   const kind = typeof req.query.kind === 'string' ? req.query.kind : '';
