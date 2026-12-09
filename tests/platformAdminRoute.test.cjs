@@ -50,3 +50,12 @@ test('platform user directory is paginated, allowlisted and excludes private pro
   assert.doesNotMatch(route, /select\('\*'/);
   assert.doesNotMatch(route, /email|status text|avatar_url|message_id|reason/i);
 });
+
+test('creator directory is audited, paginated and excludes payout/earnings details', () => {
+  assert.match(route, /router\.get\('\/creators', requirePlatformAdmin/);
+  assert.match(route, /list_admin_creators/);
+  assert.match(route, /platform\.creators\.search/);
+  assert.match(route, /queryLength: query\.length/);
+  assert.match(route, /total_count/);
+  assert.doesNotMatch(route, /payout_account|bank_account|account_number|net_minor|gross_minor/);
+});
