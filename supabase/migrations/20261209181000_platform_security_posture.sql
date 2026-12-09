@@ -81,7 +81,7 @@ session_metrics as (
   select
     count(*) filter (where revoked_at is null and expires_at > now()) as active_admin_sessions,
     count(*) filter (where revoked_at is not null) as revoked_admin_sessions,
-    max(last_seen_at) as latest_admin_activity_at
+    max(coalesce(last_seen_at, issued_at)) as latest_admin_activity_at
   from private.platform_admin_sessions
 ),
 audit_metrics as (
