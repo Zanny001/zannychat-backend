@@ -49,10 +49,13 @@ test('LIVE economy reconciliation API is authenticated, allowlisted, rate-limite
   assert.match(route, /supabaseAdmin\.rpc\('reconcile_live_economy'\)/);
   assert.match(route, /reconciliation: data/);
   assert.match(route, /runtimeConfiguration/);
-  for (const field of ['paystackSecretConfigured', 'paystackWebhookSecretConfigured', 'paystackWebhookLegacyVerificationAvailable', 'purchasesEnabled', 'riskWebhooksReady', 'googlePlayBillingEnabled', 'payoutsEnabled', 'payoutProviderConfigured', 'payoutTransferOtpDisabled', 'payoutFeePolicyConfigured', 'payoutEnvironmentGatesConfigured']) {
+  for (const field of ['paystackSecretConfigured', 'paystackWebhookSecretConfigured', 'paystackWebhookLegacyVerificationAvailable', 'purchasesEnabled', 'riskWebhooksReady', 'googlePlayBillingEnabled', 'googlePlayServiceAccountConfigured', 'googlePlayRtdnAudienceConfigured', 'googlePlayRtdnPushAuthConfigured', 'googlePlayRtdnReady', 'payoutsEnabled', 'payoutProviderConfigured', 'payoutTransferOtpDisabled', 'payoutFeePolicyConfigured', 'payoutEnvironmentGatesConfigured']) {
     assert.match(route, new RegExp(field));
   }
   assert.doesNotMatch(route, /PAYSTACK_SECRET_KEY:\\s*process\\.env/);
+  assert.doesNotMatch(route, /GOOGLE_PLAY_SERVICE_ACCOUNT_JSON:\\s*process\\.env/);
+  assert.doesNotMatch(route, /GOOGLE_PLAY_PUBSUB_AUDIENCE:\\s*process\\.env/);
+  assert.doesNotMatch(route, /GOOGLE_PLAY_PUBSUB_SERVICE_ACCOUNT_EMAIL:\\s*process\\.env/);
   assert.match(index, /app\.use\(['"]\/live\/admin\/economy-reconciliation['"], liveEconomyReconciliationRouter\)/);
 });
 
