@@ -42,12 +42,12 @@ jobs:
           set -euo pipefail
           WORKDIR="$(mktemp -d "${RUNNER_TEMP}/zannychat-reward-tiers.XXXXXX")"
           mkdir -p "$WORKDIR/supabase/migrations"
-          find supabase/migrations -maxdepth 1 -type f -name '20*.sql' -exec cp {} "$WORKDIR/supabase/migrations/" \;
-          for version in 0059 0065 0067 0069 0075; do
-            matches=(supabase/migrations/"${version}"*.sql)
-            test -f "${matches[0]}" || { echo "::error::Missing applied migration source ${version}"; exit 1; }
-            cp "${matches[0]}" "$WORKDIR/supabase/migrations/"
-          done
+          # This production database already contains the LIVE monetization schema.
+          # Historical migration filenames were later normalized/re-timestamped in
+          # source control, so including the whole migration directory creates false
+          # pending entries for changes that are already deployed. Keep this workspace
+          # intentionally limited to the one additive migration approved by this run.
+          cp supabase/migrations/20261209110500_live_creator_revenue_share_tiers.sql "$WORKDIR/supabase/migrations/"
           cat > "$WORKDIR/supabase/config.toml" <<'TOML'
           project_id = "zannychat-live-revenue-share-apply"
           [db.migrations]
@@ -55,7 +55,7 @@ jobs:
           [db.seed]
           enabled = false
           TOML
-          printf 'workdir=%s\n' "$WORKDIR" >> "$GITHUB_OUTPUT"
+          printf 'workdir=%s\\n' "$WORKDIR" >> "$GITHUB_OUTPUT"
       - name: Confirm the exact production pending migration set
         env:
           WORKDIR: ${{ steps.workspace.outputs.workdir }}
