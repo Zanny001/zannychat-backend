@@ -42,9 +42,21 @@ router.use(requireAdminSession, makeLimiter({
   error: 'Platform administration requests are rate-limited.',
 }));
 
-router.get('/access', (req, res) => res.json({
-  isAdmin: platformAdminIds().has(String(req.user?.id || '').toLowerCase()),
-}));
+router.get('/access', async (req, res) => {
+  const isAdmin = platformAdminIds().has(String(req.user?.id || '').toLowerCase());
+  try {
+    await writeAuditEvent(req, {
+      action: 'platform.access.check',
+      targetType: 'platform_admin_access',
+      outcome: isAdmin ? 'success' : 'denied',
+      metadata: {},
+    });
+    return res.json({ isAdmin });
+  } catch (error) {
+    console.error('[platform-admin] access audit failed:', error?.message || error);
+    return res.status(503).json({ error: 'Platform access verification is temporarily unavailable' });
+  }
+});
 
 async function countRows(table) {
   if (!supabaseAdmin) return { value: null, available: false };
