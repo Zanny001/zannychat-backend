@@ -17,13 +17,13 @@ Do not enable the flag before the migration is installed. No production migratio
 
 ## Delivery semantics
 
-- The database trigger creates a durable outbox row in the same transaction as a pending invitation insert/update.
+- The service-role queue RPC writes the pending invitation and its durable outbox row in one database transaction. The application calls this RPC only when the feature flag is enabled.
 - Claiming is concurrency-safe with `FOR UPDATE SKIP LOCKED`; stale claims are recoverable after ten minutes.
 - Delivery is limited to scheduled private Events with a still-pending matching invitation revision.
 - Both directions of a block relationship are checked before delivery.
 - Failed/no-token attempts retry with bounded exponential backoff, up to five attempts.
 - A push ticket accepted by Expo is recorded as `sent`; this means accepted by the provider, not guaranteed delivered to a physical device. Existing push receipt reconciliation remains authoritative for later ticket outcomes.
-- The API continues to use the existing direct-send path until the feature flag is enabled.
+- The API continues to use the existing direct-send path until the feature flag is enabled; no outbox rows are created during that legacy path, so enabling the worker later cannot replay notifications already sent by the direct path.
 
 ## Verification
 
