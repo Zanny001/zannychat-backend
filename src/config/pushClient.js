@@ -18,7 +18,7 @@ async function sendPushToUser(userId, { title, body, data }) {
 
   // Support replies use their own high-priority Android channel so users can distinguish case updates from ordinary chat activity.
   const isCallAlert = ['incoming_call', 'group_call_invite'].includes(data?.type);
-  const channelId = isCallAlert ? 'calls' : data?.type === 'support_reply' ? 'support' : 'messages';
+  const channelId = isCallAlert ? 'calls' : 'default';
   const messages = tokenRows
     .filter((row) => Expo.isExpoPushToken(row.expo_push_token))
     .map((row) => ({
