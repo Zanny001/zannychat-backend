@@ -115,7 +115,7 @@ test('support attachments are private, case-scoped, MIME-restricted and signed o
   assert.match(migration, /v_mime is null[\s\S]*?v_mime not in/);
   assert.match(customerRoute, /validateSupportAttachments\(attachments, caseId, req\.user\.id\)/);
   assert.match(customerRoute, /p_attachments: attachments/);
-  assert.match(customerRoute, /createSignedUrl\(path, 600\)/);
+  assert.match(customerRoute, /createSignedUrl\(path, 600, \{ download: true \}\)/);
   assert.match(adminRoute, /signAdminSupportAttachments/);
 });
 
@@ -135,7 +135,7 @@ test('support attachment storage permits only owner-scoped upload, read and clea
 test('staff attachment links validate case and owner path segments before signing', () => {
   assert.match(adminRoute, /const \[casePath, ownerId, fileName\] = path\.split\('\/'\)/);
   assert.match(adminRoute, /casePath !== caseId/);
-  assert.match(adminRoute, /createSignedUrl\(path, 600\)/);
+  assert.match(adminRoute, /createSignedUrl\(path, 600, \{ download: true \}\)/);
   assert.match(customerRoute, /path\.startsWith\(caseId \+ '\/' \+ userId \+ '\/'\)/);
 });
 
