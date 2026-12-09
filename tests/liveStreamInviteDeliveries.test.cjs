@@ -7,6 +7,7 @@ const migration = fs.readFileSync(path.join(__dirname, '../supabase/migrations/2
 const route = fs.readFileSync(path.join(__dirname, '../src/routes/liveStreams.js'), 'utf8');
 const index = fs.readFileSync(path.join(__dirname, '../src/index.js'), 'utf8');
 const render = fs.readFileSync(path.join(__dirname, '../render.yaml'), 'utf8');
+const migrationWorkflow = fs.readFileSync(path.join(__dirname, '../.github/workflows/apply-live-invitation-outbox-migrations.yml'), 'utf8');
 
 test('LIVE stream invitation delivery outbox is service-role-only and idempotent per invitation revision', () => {
   assert.match(migration, /CREATE TABLE IF NOT EXISTS public\.live_stream_invite_deliveries/);
@@ -112,4 +113,16 @@ test('LIVE stream invitation worker retries failures with bounded exponential ba
   assert.equal(updates[1].value, 'delivery-2');
   assert.equal(updates[1].nextColumn, 'status');
   assert.equal(updates[1].nextValue, 'sending');
+});
+
+
+test('LIVE invitation migrations have an exact-set, dry-run-first production workflow', () => {
+  assert.match(migrationWorkflow, /workflow_dispatch/);
+  assert.match(migrationWorkflow, /confirm_production_apply/);
+  assert.match(migrationWorkflow, /environment: production/);
+  assert.match(migrationWorkflow, /20261209070000 20261209080000/);
+  assert.match(migrationWorkflow, /supabase db push --dry-run --linked/);
+  assert.match(migrationWorkflow, /supabase db push --linked --yes/);
+  assert.match(migrationWorkflow, /Production pending migration set changed; refusing apply/);
+  assert.match(migrationWorkflow, /Unexpected pending migrations remain after apply/);
 });
