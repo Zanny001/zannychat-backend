@@ -34,7 +34,7 @@ router.use(requireAuth, makeLimiter({
   error: 'Diagnostic reports are rate-limited. Please wait before retrying.',
 }));
 
-router.post('/client-error', (req, res) => {
+router.post('/client-error', async (req, res) => {
   const body = req.body || {};
   const sector = typeof body.sector === 'string' ? body.sector : '';
   const routeName = typeof body.route === 'string' ? body.route : '';
