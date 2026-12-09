@@ -59,3 +59,11 @@ test('creator directory is audited, paginated and excludes payout/earnings detai
   assert.match(route, /total_count/);
   assert.doesNotMatch(route, /payout_account|bank_account|account_number|net_minor|gross_minor/);
 });
+
+test('LIVE room operations endpoint is audited and excludes internal room credentials and descriptions', () => {
+  assert.match(route, /router\.get\('\/live\/rooms', requirePlatformAdmin/);
+  assert.match(route, /list_admin_live_rooms/);
+  assert.match(route, /platform\.live\.rooms\.search/);
+  assert.match(route, /status && !\['live', 'ended'\]\.includes\(status\)/);
+  assert.doesNotMatch(route, /room_name|livekit_token|description|participant_identity/);
+});
