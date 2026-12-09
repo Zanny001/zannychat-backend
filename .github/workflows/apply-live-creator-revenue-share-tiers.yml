@@ -1,10 +1,10 @@
-name: Apply LIVE creator revenue-share tier migration
+name: Verify LIVE creator revenue-share tier migration
 
 on:
   workflow_dispatch:
     inputs:
-      confirm_production_apply:
-        description: "Confirm applying the reviewed creator revenue-share tier migration to production"
+      confirm_production_verification:
+        description: "Confirm verifying the creator revenue-share tier migration in production"
         required: true
         type: boolean
         default: false
@@ -18,8 +18,8 @@ concurrency:
 
 jobs:
   apply:
-    name: Apply one reviewed LIVE revenue-share migration
-    if: inputs.confirm_production_apply == true
+    name: Verify LIVE revenue-share migration history
+    if: inputs.confirm_production_verification == true
     runs-on: ubuntu-latest
     environment: production
     env:
@@ -36,7 +36,7 @@ jobs:
           test -n "$SUPABASE_ACCESS_TOKEN"
           test -n "$SUPABASE_DB_PASSWORD"
           supabase --version
-      - name: Build isolated migration workspace
+      - name: Build isolated migration verification workspace
         id: workspace
         run: |
           set -euo pipefail
@@ -56,7 +56,7 @@ jobs:
           enabled = false
           TOML
           printf 'workdir=%s\n' "$WORKDIR" >> "$GITHUB_OUTPUT"
-      - name: Confirm the exact production pending migration set
+      - name: Verify production migration history
         env:
           WORKDIR: ${{ steps.workspace.outputs.workdir }}
         run: |
@@ -72,19 +72,14 @@ jobs:
             if (local_version != "" && remote_version == "") print local_version
           }' | sort)"
           EXPECTED="20261209131427"
-          if [ "$PENDING" != "$EXPECTED" ]; then
-            echo "::error::Production pending migration set changed; refusing apply."
-            printf 'Expected:\n%s\nActual:\n%s\n' "$EXPECTED" "$PENDING"
-            exit 1
-          fi
-          supabase db push --dry-run --linked
-      - name: Apply reviewed migration
-        env:
-          WORKDIR: ${{ steps.workspace.outputs.workdir }}
-        run: |
-          set -euo pipefail
-          cd "$WORKDIR"
-          supabase db push --linked --yes
+          REMOTE_APPLIED="$(printf '%s\\n' "$MIGRATION_LIST" | awk -F'|' -v expected="$EXPECTED" '/^[[:space:]]*`?[0-9]+`?[[:space:]]*\\|/ {
+            local_version=$1; remote_version=$2
+            gsub(/[`[:space:]]/, "", local_version)
+            gsub(/[`[:space:]]/, "", remote_version)
+            if (remote_version == expected) print remote_version
+          }')"
+          test "$REMOTE_APPLIED" = "$EXPECTED" || { echo "::error::Expected production migration is not recorded"; exit 1; }
+          test -z "$PENDING" || { echo "::error::Unexpected pending migration remains in isolated workspace"; printf '%s\\n' "$PENDING"; exit 1; }
       - name: Verify production migration history
         env:
           WORKDIR: ${{ steps.workspace.outputs.workdir }}
