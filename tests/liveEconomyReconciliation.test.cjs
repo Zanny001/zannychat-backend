@@ -52,6 +52,8 @@ test('LIVE economy reconciliation API is authenticated, allowlisted, rate-limite
 
 test('production reconciliation migration requires explicit approval and exact pending migration set', () => {
   assert.match(workflow, /workflow_dispatch/);
+  assert.match(workflow, /branches:\\n\\s+- main/);
+  assert.match(workflow, /github\.event_name == 'push'/);
   assert.match(workflow, /confirm_production_apply/);
   assert.match(workflow, /default: false/);
   assert.match(workflow, /if: inputs\.confirm_production_apply == true/);
