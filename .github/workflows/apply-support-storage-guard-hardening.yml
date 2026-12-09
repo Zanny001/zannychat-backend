@@ -5,11 +5,11 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/apply-support-storage-guard-hardening.yml"
-      - "supabase/migrations/20261209233000_support_storage_policy_helpers_private.sql"
+      - "supabase/migrations/20261209230118_support_storage_policy_helpers_private.sql"
   workflow_dispatch:
     inputs:
       confirm_production_apply:
-        description: "Apply exactly migration 20261209233000 after the production dry-run passes"
+        description: "Apply exactly migration 20261209230118 after the production dry-run passes"
         required: true
         type: boolean
         default: false
@@ -51,7 +51,7 @@ jobs:
           set -euo pipefail
           WORKDIR="$(mktemp -d "${RUNNER_TEMP}/zannychat-support-storage.XXXXXX")"
           mkdir -p "$WORKDIR/supabase/migrations"
-          cp supabase/migrations/20261209233000_support_storage_policy_helpers_private.sql "$WORKDIR/supabase/migrations/"
+          cp supabase/migrations/20261209230118_support_storage_policy_helpers_private.sql "$WORKDIR/supabase/migrations/"
           cat > "$WORKDIR/supabase/config.toml" <<'TOML'
           project_id = "zannychat-premium-support"
           [db.migrations]
@@ -92,7 +92,7 @@ jobs:
             gsub(/[`[:space:]]/, "", remote_version)
             if (local_version != "" && remote_version == "") print local_version
           }' | sort)"
-          EXPECTED="20261209233000"
+          EXPECTED="20261209230118"
           if [ -z "$PENDING" ]; then
             echo "No pending support storage guard hardening migration; production history is already current."
             echo "pending=false" >> "$GITHUB_OUTPUT"
@@ -120,7 +120,7 @@ jobs:
             gsub(/[`[:space:]]/, "", remote_version)
             if (local_version != "" && remote_version == "") print local_version
           }' | sort)"
-          test "$PENDING" = "20261209233000" || { echo "::error::Pending migration set changed; refusing apply."; exit 1; }
+          test "$PENDING" = "20261209230118" || { echo "::error::Pending migration set changed; refusing apply."; exit 1; }
           supabase db push --dry-run --linked
 
       - name: Apply the one approved migration
