@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const root = path.join(__dirname, '..');
-const migration = fs.readFileSync(path.join(root, 'supabase/migrations/20261209055745_live_economy_reconciliation.sql'), 'utf8');
+const migration = fs.readFileSync(path.join(root, 'supabase/migrations/20261209060437_live_economy_reconciliation.sql'), 'utf8');
 const route = fs.readFileSync(path.join(root, 'src/routes/liveEconomyReconciliation.js'), 'utf8');
 const index = fs.readFileSync(path.join(root, 'src/index.js'), 'utf8');
 const envExample = fs.readFileSync(path.join(root, '.env.example'), 'utf8');
