@@ -6,7 +6,6 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '..');
 const migration = fs.readFileSync(path.join(root, 'supabase/migrations/20261209212000_support_agent_least_privilege.sql'), 'utf8');
 const supportRoute = fs.readFileSync(path.join(root, 'src/routes/platformAdmin.js'), 'utf8');
-const dashboard = fs.readFileSync(path.join(root, '..', 'zannychat-admin-dashboard', 'app/page.tsx'), 'utf8');
 
 test('support agent role loses broad people, global audit and overview permissions', () => {
   assert.match(migration, /delete from private\.platform_admin_role_permissions/i);
