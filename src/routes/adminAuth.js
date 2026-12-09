@@ -38,7 +38,7 @@ router.post('/login', loginLimiter, async (req, res) => {
   const admins = configuredAdmins();
   const admin = admins.find((entry) => entry.email.toLowerCase() === email);
   // Run a scrypt operation for unknown users too, reducing account-enumeration timing differences.
-  const dummy = 'scrypt$32768$8$1 + 'a'.repeat(64) + '$' + 'b'.repeat(128);
+  const dummy = 'scrypt$32768$8$1$' + 'a'.repeat(64) + '$' + 'b'.repeat(128);
   const valid = await verifyPassword(password, admin?.passwordHash || dummy);
   if (!admin || !valid) return res.status(401).json({ error: 'Email or password is incorrect' });
   const now = Math.floor(Date.now() / 1000);
