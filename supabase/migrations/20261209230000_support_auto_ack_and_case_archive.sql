@@ -188,6 +188,641 @@ with check (
   and private.can_access_support_attachment(((storage.foldername(name))[1])::uuid)
   and name ~ '^[0-9a-f-]{36}/[0-9a-f-]{36}/[0-9a-f-]{36}_[A-Za-z0-9._-]{1,120}
 
+drop policy if exists "Support case owners can read support attachments" on storage.objects;
+create policy "Support case owners can read support attachments"
+on storage.objects for select to authenticated
+using (
+  bucket_id='support-attachments'
+  and (storage.foldername(name))[2]=(select auth.uid())::text
+  and private.can_access_support_attachment(((storage.foldername(name))[1])::uuid)
+);
+
+drop function if exists public.reply_my_support_case(uuid,uuid,text);
+create function public.reply_my_support_case(
+  p_user_id uuid,p_case_id uuid,p_body text,p_attachments jsonb default '[]'::jsonb
+)
+returns boolean
+language plpgsql
+security invoker
+set search_path=''
+as $function$
+declare
+  v_case private.platform_support_cases%rowtype;
+  v_item jsonb;
+  v_path text;
+  v_mime text;
+  v_size bigint;
+begin
+  if p_body is null or length(trim(p_body)) not between 1 and 5000 then
+    raise exception 'Message must contain between 1 and 5000 characters';
+  end if;
+  if p_attachments is null or jsonb_typeof(p_attachments)<>'array' then
+    raise exception 'Choose up to five valid attachments';
+  end if;
+  if jsonb_array_length(p_attachments)>5 then
+    raise exception 'Choose up to five valid attachments';
+  end if;
+
+  select * into v_case from private.platform_support_cases c
+  where c.id=p_case_id and c.user_id=p_user_id for update;
+  if not found then return false; end if;
+  if v_case.status='closed' then
+    raise exception 'This support case is closed. Create a new case to continue';
+  end if;
+
+  for v_item in select value from jsonb_array_elements(p_attachments)
+  loop
+    v_path := v_item->>'path';
+    v_mime := lower(v_item->>'mimeType');
+    v_size := case when (v_item->>'size') ~ '^[0-9]+
+    if v_path is null
+      or v_path !~ ('^'||p_case_id::text||'/'||p_user_id::text||'/[0-9a-f-]{36}_[A-Za-z0-9._-]{1,120}
+      or length(coalesce(v_item->>'name','')) not between 1 and 120
+      or v_mime not in (
+        'image/jpeg','image/png','image/webp','application/pdf',
+        'application/msword','application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'application/vnd.ms-excel','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'application/vnd.ms-powerpoint','application/vnd.openxmlformats-officedocument.presentationml.presentation',
+        'text/plain','text/csv'
+      )
+      or v_size < 1 or v_size > 10485760 then
+      raise exception 'One or more support attachments are invalid';
+    end if;
+  end loop;
+
+  insert into private.platform_support_messages(case_id,author_type,author_id,body,attachments)
+  values(p_case_id,'user',p_user_id,trim(p_body),p_attachments);
+  update private.platform_support_cases
+  set status='open',resolved_at=null,updated_at=now(),last_activity_at=now()
+  where id=p_case_id;
+  insert into private.platform_support_events(case_id,actor_id,action,metadata)
+  values(p_case_id,p_user_id,'user.replied',jsonb_build_object('attachmentCount',jsonb_array_length(p_attachments)));
+  return true;
+end;
+$function$;
+
+drop function if exists public.list_my_support_messages(uuid,uuid);
+create function public.list_my_support_messages(p_user_id uuid,p_case_id uuid)
+returns table(message_id uuid,author_type text,body text,created_at timestamptz,attachments jsonb)
+language sql
+security invoker
+set search_path=''
+as $function$
+  select m.id,m.author_type,m.body,m.created_at,m.attachments
+  from private.platform_support_messages m
+  join private.platform_support_cases c on c.id=m.case_id
+  where c.id=p_case_id and c.user_id=p_user_id and m.internal_note=false
+  order by m.created_at asc limit 200;
+$function$;
+
+drop function if exists public.list_admin_support_messages(uuid);
+create function public.list_admin_support_messages(p_case_id uuid)
+returns table(message_id uuid,author_type text,author_id uuid,author_name text,body text,internal_note boolean,created_at timestamptz,attachments jsonb)
+language sql
+security invoker
+set search_path=''
+as $function$
+  select m.id,m.author_type,m.author_id,p.name,m.body,m.internal_note,m.created_at,m.attachments
+  from private.platform_support_messages m
+  left join public.profiles p on p.id=m.author_id
+  where m.case_id=p_case_id
+  order by m.created_at asc limit 300;
+$function$;
+
+revoke all on function public.reply_my_support_case(uuid,uuid,text,jsonb) from public,anon,authenticated;
+revoke all on function public.list_my_support_messages(uuid,uuid) from public,anon,authenticated;
+revoke all on function public.list_admin_support_messages(uuid) from public,anon,authenticated;
+grant execute on function public.reply_my_support_case(uuid,uuid,text,jsonb) to service_role;
+grant execute on function public.list_my_support_messages(uuid,uuid) to service_role;
+grant execute on function public.list_admin_support_messages(uuid) to service_role;
+
+commit;
+
+);
+
+drop policy if exists "Support case owners can read support attachments" on storage.objects;
+create policy "Support case owners can read support attachments"
+on storage.objects for select to authenticated
+using (
+  bucket_id='support-attachments'
+  and (storage.foldername(name))[2]=(select auth.uid())::text
+  and private.can_access_support_attachment(((storage.foldername(name))[1])::uuid)
+);
+
+drop function if exists public.reply_my_support_case(uuid,uuid,text);
+create function public.reply_my_support_case(
+  p_user_id uuid,p_case_id uuid,p_body text,p_attachments jsonb default '[]'::jsonb
+)
+returns boolean
+language plpgsql
+security invoker
+set search_path=''
+as $function$
+declare
+  v_case private.platform_support_cases%rowtype;
+  v_item jsonb;
+  v_path text;
+  v_mime text;
+  v_size bigint;
+begin
+  if p_body is null or length(trim(p_body)) not between 1 and 5000 then
+    raise exception 'Message must contain between 1 and 5000 characters';
+  end if;
+  if p_attachments is null or jsonb_typeof(p_attachments)<>'array'
+    or jsonb_array_length(p_attachments)>5 then
+    raise exception 'Choose up to five valid attachments';
+  end if;
+
+  select * into v_case from private.platform_support_cases c
+  where c.id=p_case_id and c.user_id=p_user_id for update;
+  if not found then return false; end if;
+  if v_case.status='closed' then
+    raise exception 'This support case is closed. Create a new case to continue';
+  end if;
+
+  for v_item in select value from jsonb_array_elements(p_attachments)
+  loop
+    v_path := v_item->>'path';
+    v_mime := lower(v_item->>'mimeType');
+    v_size := case when (v_item->>'size') ~ '^[0-9]+
+ then (v_item->>'size')::bigint else -1 end;
+    if v_path is null
+      or v_path !~ ('^'||p_case_id::text||'/'||p_user_id::text||'/[0-9a-f-]{36}_[A-Za-z0-9._-]{1,120}
+)
+      or length(coalesce(v_item->>'name','')) not between 1 and 120
+      or v_mime not in (
+        'image/jpeg','image/png','image/webp','application/pdf',
+        'application/msword','application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'application/vnd.ms-excel','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'application/vnd.ms-powerpoint','application/vnd.openxmlformats-officedocument.presentationml.presentation',
+        'text/plain','text/csv'
+      )
+      or v_size < 1 or v_size > 10485760 then
+      raise exception 'One or more support attachments are invalid';
+    end if;
+  end loop;
+
+  insert into private.platform_support_messages(case_id,author_type,author_id,body,attachments)
+  values(p_case_id,'user',p_user_id,trim(p_body),p_attachments);
+  update private.platform_support_cases
+  set status='open',resolved_at=null,updated_at=now(),last_activity_at=now()
+  where id=p_case_id;
+  insert into private.platform_support_events(case_id,actor_id,action,metadata)
+  values(p_case_id,p_user_id,'user.replied',jsonb_build_object('attachmentCount',jsonb_array_length(p_attachments)));
+  return true;
+end;
+$function$;
+
+drop function if exists public.list_my_support_messages(uuid,uuid);
+create function public.list_my_support_messages(p_user_id uuid,p_case_id uuid)
+returns table(message_id uuid,author_type text,body text,created_at timestamptz,attachments jsonb)
+language sql
+security invoker
+set search_path=''
+as $function$
+  select m.id,m.author_type,m.body,m.created_at,m.attachments
+  from private.platform_support_messages m
+  join private.platform_support_cases c on c.id=m.case_id
+  where c.id=p_case_id and c.user_id=p_user_id and m.internal_note=false
+  order by m.created_at asc limit 200;
+$function$;
+
+drop function if exists public.list_admin_support_messages(uuid);
+create function public.list_admin_support_messages(p_case_id uuid)
+returns table(message_id uuid,author_type text,author_id uuid,author_name text,body text,internal_note boolean,created_at timestamptz,attachments jsonb)
+language sql
+security invoker
+set search_path=''
+as $function$
+  select m.id,m.author_type,m.author_id,p.name,m.body,m.internal_note,m.created_at,m.attachments
+  from private.platform_support_messages m
+  left join public.profiles p on p.id=m.author_id
+  where m.case_id=p_case_id
+  order by m.created_at asc limit 300;
+$function$;
+
+revoke all on function public.reply_my_support_case(uuid,uuid,text,jsonb) from public,anon,authenticated;
+revoke all on function public.list_my_support_messages(uuid,uuid) from public,anon,authenticated;
+revoke all on function public.list_admin_support_messages(uuid) from public,anon,authenticated;
+grant execute on function public.reply_my_support_case(uuid,uuid,text,jsonb) to service_role;
+grant execute on function public.list_my_support_messages(uuid,uuid) to service_role;
+grant execute on function public.list_admin_support_messages(uuid) to service_role;
+
+commit;
+ then (v_item->>'size')::bigint else -1 end;
+    if v_path is null
+      or v_path !~ ('^'||p_case_id::text||'/'||p_user_id::text||'/[0-9a-f-]{36}_[A-Za-z0-9._-]{1,120}
+)
+      or length(coalesce(v_item->>'name','')) not between 1 and 120
+      or v_mime not in (
+        'image/jpeg','image/png','image/webp','application/pdf',
+        'application/msword','application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'application/vnd.ms-excel','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'application/vnd.ms-powerpoint','application/vnd.openxmlformats-officedocument.presentationml.presentation',
+        'text/plain','text/csv'
+      )
+      or v_size < 1 or v_size > 10485760 then
+      raise exception 'One or more support attachments are invalid';
+    end if;
+  end loop;
+
+  insert into private.platform_support_messages(case_id,author_type,author_id,body,attachments)
+  values(p_case_id,'user',p_user_id,trim(p_body),p_attachments);
+  update private.platform_support_cases
+  set status='open',resolved_at=null,updated_at=now(),last_activity_at=now()
+  where id=p_case_id;
+  insert into private.platform_support_events(case_id,actor_id,action,metadata)
+  values(p_case_id,p_user_id,'user.replied',jsonb_build_object('attachmentCount',jsonb_array_length(p_attachments)));
+  return true;
+end;
+$function$;
+
+drop function if exists public.list_my_support_messages(uuid,uuid);
+create function public.list_my_support_messages(p_user_id uuid,p_case_id uuid)
+returns table(message_id uuid,author_type text,body text,created_at timestamptz,attachments jsonb)
+language sql
+security invoker
+set search_path=''
+as $function$
+  select m.id,m.author_type,m.body,m.created_at,m.attachments
+  from private.platform_support_messages m
+  join private.platform_support_cases c on c.id=m.case_id
+  where c.id=p_case_id and c.user_id=p_user_id and m.internal_note=false
+  order by m.created_at asc limit 200;
+$function$;
+
+drop function if exists public.list_admin_support_messages(uuid);
+create function public.list_admin_support_messages(p_case_id uuid)
+returns table(message_id uuid,author_type text,author_id uuid,author_name text,body text,internal_note boolean,created_at timestamptz,attachments jsonb)
+language sql
+security invoker
+set search_path=''
+as $function$
+  select m.id,m.author_type,m.author_id,p.name,m.body,m.internal_note,m.created_at,m.attachments
+  from private.platform_support_messages m
+  left join public.profiles p on p.id=m.author_id
+  where m.case_id=p_case_id
+  order by m.created_at asc limit 300;
+$function$;
+
+revoke all on function public.reply_my_support_case(uuid,uuid,text,jsonb) from public,anon,authenticated;
+revoke all on function public.list_my_support_messages(uuid,uuid) from public,anon,authenticated;
+revoke all on function public.list_admin_support_messages(uuid) from public,anon,authenticated;
+grant execute on function public.reply_my_support_case(uuid,uuid,text,jsonb) to service_role;
+grant execute on function public.list_my_support_messages(uuid,uuid) to service_role;
+grant execute on function public.list_admin_support_messages(uuid) to service_role;
+
+commit;
+
+);
+
+drop policy if exists "Support case owners can read support attachments" on storage.objects;
+create policy "Support case owners can read support attachments"
+on storage.objects for select to authenticated
+using (
+  bucket_id='support-attachments'
+  and (storage.foldername(name))[2]=(select auth.uid())::text
+  and private.can_access_support_attachment(((storage.foldername(name))[1])::uuid)
+);
+
+drop function if exists public.reply_my_support_case(uuid,uuid,text);
+create function public.reply_my_support_case(
+  p_user_id uuid,p_case_id uuid,p_body text,p_attachments jsonb default '[]'::jsonb
+)
+returns boolean
+language plpgsql
+security invoker
+set search_path=''
+as $function$
+declare
+  v_case private.platform_support_cases%rowtype;
+  v_item jsonb;
+  v_path text;
+  v_mime text;
+  v_size bigint;
+begin
+  if p_body is null or length(trim(p_body)) not between 1 and 5000 then
+    raise exception 'Message must contain between 1 and 5000 characters';
+  end if;
+  if p_attachments is null or jsonb_typeof(p_attachments)<>'array'
+    or jsonb_array_length(p_attachments)>5 then
+    raise exception 'Choose up to five valid attachments';
+  end if;
+
+  select * into v_case from private.platform_support_cases c
+  where c.id=p_case_id and c.user_id=p_user_id for update;
+  if not found then return false; end if;
+  if v_case.status='closed' then
+    raise exception 'This support case is closed. Create a new case to continue';
+  end if;
+
+  for v_item in select value from jsonb_array_elements(p_attachments)
+  loop
+    v_path := v_item->>'path';
+    v_mime := lower(v_item->>'mimeType');
+    v_size := case when (v_item->>'size') ~ '^[0-9]+
+ then (v_item->>'size')::bigint else -1 end;
+    if v_path is null
+      or v_path !~ ('^'||p_case_id::text||'/'||p_user_id::text||'/[0-9a-f-]{36}_[A-Za-z0-9._-]{1,120}
+)
+      or length(coalesce(v_item->>'name','')) not between 1 and 120
+      or v_mime not in (
+        'image/jpeg','image/png','image/webp','application/pdf',
+        'application/msword','application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'application/vnd.ms-excel','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'application/vnd.ms-powerpoint','application/vnd.openxmlformats-officedocument.presentationml.presentation',
+        'text/plain','text/csv'
+      )
+      or v_size < 1 or v_size > 10485760 then
+      raise exception 'One or more support attachments are invalid';
+    end if;
+  end loop;
+
+  insert into private.platform_support_messages(case_id,author_type,author_id,body,attachments)
+  values(p_case_id,'user',p_user_id,trim(p_body),p_attachments);
+  update private.platform_support_cases
+  set status='open',resolved_at=null,updated_at=now(),last_activity_at=now()
+  where id=p_case_id;
+  insert into private.platform_support_events(case_id,actor_id,action,metadata)
+  values(p_case_id,p_user_id,'user.replied',jsonb_build_object('attachmentCount',jsonb_array_length(p_attachments)));
+  return true;
+end;
+$function$;
+
+drop function if exists public.list_my_support_messages(uuid,uuid);
+create function public.list_my_support_messages(p_user_id uuid,p_case_id uuid)
+returns table(message_id uuid,author_type text,body text,created_at timestamptz,attachments jsonb)
+language sql
+security invoker
+set search_path=''
+as $function$
+  select m.id,m.author_type,m.body,m.created_at,m.attachments
+  from private.platform_support_messages m
+  join private.platform_support_cases c on c.id=m.case_id
+  where c.id=p_case_id and c.user_id=p_user_id and m.internal_note=false
+  order by m.created_at asc limit 200;
+$function$;
+
+drop function if exists public.list_admin_support_messages(uuid);
+create function public.list_admin_support_messages(p_case_id uuid)
+returns table(message_id uuid,author_type text,author_id uuid,author_name text,body text,internal_note boolean,created_at timestamptz,attachments jsonb)
+language sql
+security invoker
+set search_path=''
+as $function$
+  select m.id,m.author_type,m.author_id,p.name,m.body,m.internal_note,m.created_at,m.attachments
+  from private.platform_support_messages m
+  left join public.profiles p on p.id=m.author_id
+  where m.case_id=p_case_id
+  order by m.created_at asc limit 300;
+$function$;
+
+revoke all on function public.reply_my_support_case(uuid,uuid,text,jsonb) from public,anon,authenticated;
+revoke all on function public.list_my_support_messages(uuid,uuid) from public,anon,authenticated;
+revoke all on function public.list_admin_support_messages(uuid) from public,anon,authenticated;
+grant execute on function public.reply_my_support_case(uuid,uuid,text,jsonb) to service_role;
+grant execute on function public.list_my_support_messages(uuid,uuid) to service_role;
+grant execute on function public.list_admin_support_messages(uuid) to service_role;
+
+commit;
+)
+      or length(coalesce(v_item->>'name','')) not between 1 and 120
+      or v_mime not in (
+        'image/jpeg','image/png','image/webp','application/pdf',
+        'application/msword','application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'application/vnd.ms-excel','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'application/vnd.ms-powerpoint','application/vnd.openxmlformats-officedocument.presentationml.presentation',
+        'text/plain','text/csv'
+      )
+      or v_size < 1 or v_size > 10485760 then
+      raise exception 'One or more support attachments are invalid';
+    end if;
+  end loop;
+
+  insert into private.platform_support_messages(case_id,author_type,author_id,body,attachments)
+  values(p_case_id,'user',p_user_id,trim(p_body),p_attachments);
+  update private.platform_support_cases
+  set status='open',resolved_at=null,updated_at=now(),last_activity_at=now()
+  where id=p_case_id;
+  insert into private.platform_support_events(case_id,actor_id,action,metadata)
+  values(p_case_id,p_user_id,'user.replied',jsonb_build_object('attachmentCount',jsonb_array_length(p_attachments)));
+  return true;
+end;
+$function$;
+
+drop function if exists public.list_my_support_messages(uuid,uuid);
+create function public.list_my_support_messages(p_user_id uuid,p_case_id uuid)
+returns table(message_id uuid,author_type text,body text,created_at timestamptz,attachments jsonb)
+language sql
+security invoker
+set search_path=''
+as $function$
+  select m.id,m.author_type,m.body,m.created_at,m.attachments
+  from private.platform_support_messages m
+  join private.platform_support_cases c on c.id=m.case_id
+  where c.id=p_case_id and c.user_id=p_user_id and m.internal_note=false
+  order by m.created_at asc limit 200;
+$function$;
+
+drop function if exists public.list_admin_support_messages(uuid);
+create function public.list_admin_support_messages(p_case_id uuid)
+returns table(message_id uuid,author_type text,author_id uuid,author_name text,body text,internal_note boolean,created_at timestamptz,attachments jsonb)
+language sql
+security invoker
+set search_path=''
+as $function$
+  select m.id,m.author_type,m.author_id,p.name,m.body,m.internal_note,m.created_at,m.attachments
+  from private.platform_support_messages m
+  left join public.profiles p on p.id=m.author_id
+  where m.case_id=p_case_id
+  order by m.created_at asc limit 300;
+$function$;
+
+revoke all on function public.reply_my_support_case(uuid,uuid,text,jsonb) from public,anon,authenticated;
+revoke all on function public.list_my_support_messages(uuid,uuid) from public,anon,authenticated;
+revoke all on function public.list_admin_support_messages(uuid) from public,anon,authenticated;
+grant execute on function public.reply_my_support_case(uuid,uuid,text,jsonb) to service_role;
+grant execute on function public.list_my_support_messages(uuid,uuid) to service_role;
+grant execute on function public.list_admin_support_messages(uuid) to service_role;
+
+commit;
+
+);
+
+drop policy if exists "Support case owners can read support attachments" on storage.objects;
+create policy "Support case owners can read support attachments"
+on storage.objects for select to authenticated
+using (
+  bucket_id='support-attachments'
+  and (storage.foldername(name))[2]=(select auth.uid())::text
+  and private.can_access_support_attachment(((storage.foldername(name))[1])::uuid)
+);
+
+drop function if exists public.reply_my_support_case(uuid,uuid,text);
+create function public.reply_my_support_case(
+  p_user_id uuid,p_case_id uuid,p_body text,p_attachments jsonb default '[]'::jsonb
+)
+returns boolean
+language plpgsql
+security invoker
+set search_path=''
+as $function$
+declare
+  v_case private.platform_support_cases%rowtype;
+  v_item jsonb;
+  v_path text;
+  v_mime text;
+  v_size bigint;
+begin
+  if p_body is null or length(trim(p_body)) not between 1 and 5000 then
+    raise exception 'Message must contain between 1 and 5000 characters';
+  end if;
+  if p_attachments is null or jsonb_typeof(p_attachments)<>'array'
+    or jsonb_array_length(p_attachments)>5 then
+    raise exception 'Choose up to five valid attachments';
+  end if;
+
+  select * into v_case from private.platform_support_cases c
+  where c.id=p_case_id and c.user_id=p_user_id for update;
+  if not found then return false; end if;
+  if v_case.status='closed' then
+    raise exception 'This support case is closed. Create a new case to continue';
+  end if;
+
+  for v_item in select value from jsonb_array_elements(p_attachments)
+  loop
+    v_path := v_item->>'path';
+    v_mime := lower(v_item->>'mimeType');
+    v_size := case when (v_item->>'size') ~ '^[0-9]+
+ then (v_item->>'size')::bigint else -1 end;
+    if v_path is null
+      or v_path !~ ('^'||p_case_id::text||'/'||p_user_id::text||'/[0-9a-f-]{36}_[A-Za-z0-9._-]{1,120}
+)
+      or length(coalesce(v_item->>'name','')) not between 1 and 120
+      or v_mime not in (
+        'image/jpeg','image/png','image/webp','application/pdf',
+        'application/msword','application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'application/vnd.ms-excel','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'application/vnd.ms-powerpoint','application/vnd.openxmlformats-officedocument.presentationml.presentation',
+        'text/plain','text/csv'
+      )
+      or v_size < 1 or v_size > 10485760 then
+      raise exception 'One or more support attachments are invalid';
+    end if;
+  end loop;
+
+  insert into private.platform_support_messages(case_id,author_type,author_id,body,attachments)
+  values(p_case_id,'user',p_user_id,trim(p_body),p_attachments);
+  update private.platform_support_cases
+  set status='open',resolved_at=null,updated_at=now(),last_activity_at=now()
+  where id=p_case_id;
+  insert into private.platform_support_events(case_id,actor_id,action,metadata)
+  values(p_case_id,p_user_id,'user.replied',jsonb_build_object('attachmentCount',jsonb_array_length(p_attachments)));
+  return true;
+end;
+$function$;
+
+drop function if exists public.list_my_support_messages(uuid,uuid);
+create function public.list_my_support_messages(p_user_id uuid,p_case_id uuid)
+returns table(message_id uuid,author_type text,body text,created_at timestamptz,attachments jsonb)
+language sql
+security invoker
+set search_path=''
+as $function$
+  select m.id,m.author_type,m.body,m.created_at,m.attachments
+  from private.platform_support_messages m
+  join private.platform_support_cases c on c.id=m.case_id
+  where c.id=p_case_id and c.user_id=p_user_id and m.internal_note=false
+  order by m.created_at asc limit 200;
+$function$;
+
+drop function if exists public.list_admin_support_messages(uuid);
+create function public.list_admin_support_messages(p_case_id uuid)
+returns table(message_id uuid,author_type text,author_id uuid,author_name text,body text,internal_note boolean,created_at timestamptz,attachments jsonb)
+language sql
+security invoker
+set search_path=''
+as $function$
+  select m.id,m.author_type,m.author_id,p.name,m.body,m.internal_note,m.created_at,m.attachments
+  from private.platform_support_messages m
+  left join public.profiles p on p.id=m.author_id
+  where m.case_id=p_case_id
+  order by m.created_at asc limit 300;
+$function$;
+
+revoke all on function public.reply_my_support_case(uuid,uuid,text,jsonb) from public,anon,authenticated;
+revoke all on function public.list_my_support_messages(uuid,uuid) from public,anon,authenticated;
+revoke all on function public.list_admin_support_messages(uuid) from public,anon,authenticated;
+grant execute on function public.reply_my_support_case(uuid,uuid,text,jsonb) to service_role;
+grant execute on function public.list_my_support_messages(uuid,uuid) to service_role;
+grant execute on function public.list_admin_support_messages(uuid) to service_role;
+
+commit;
+ then (v_item->>'size')::bigint else -1 end;
+    if v_path is null
+      or v_path !~ ('^'||p_case_id::text||'/'||p_user_id::text||'/[0-9a-f-]{36}_[A-Za-z0-9._-]{1,120}
+)
+      or length(coalesce(v_item->>'name','')) not between 1 and 120
+      or v_mime not in (
+        'image/jpeg','image/png','image/webp','application/pdf',
+        'application/msword','application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'application/vnd.ms-excel','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'application/vnd.ms-powerpoint','application/vnd.openxmlformats-officedocument.presentationml.presentation',
+        'text/plain','text/csv'
+      )
+      or v_size < 1 or v_size > 10485760 then
+      raise exception 'One or more support attachments are invalid';
+    end if;
+  end loop;
+
+  insert into private.platform_support_messages(case_id,author_type,author_id,body,attachments)
+  values(p_case_id,'user',p_user_id,trim(p_body),p_attachments);
+  update private.platform_support_cases
+  set status='open',resolved_at=null,updated_at=now(),last_activity_at=now()
+  where id=p_case_id;
+  insert into private.platform_support_events(case_id,actor_id,action,metadata)
+  values(p_case_id,p_user_id,'user.replied',jsonb_build_object('attachmentCount',jsonb_array_length(p_attachments)));
+  return true;
+end;
+$function$;
+
+drop function if exists public.list_my_support_messages(uuid,uuid);
+create function public.list_my_support_messages(p_user_id uuid,p_case_id uuid)
+returns table(message_id uuid,author_type text,body text,created_at timestamptz,attachments jsonb)
+language sql
+security invoker
+set search_path=''
+as $function$
+  select m.id,m.author_type,m.body,m.created_at,m.attachments
+  from private.platform_support_messages m
+  join private.platform_support_cases c on c.id=m.case_id
+  where c.id=p_case_id and c.user_id=p_user_id and m.internal_note=false
+  order by m.created_at asc limit 200;
+$function$;
+
+drop function if exists public.list_admin_support_messages(uuid);
+create function public.list_admin_support_messages(p_case_id uuid)
+returns table(message_id uuid,author_type text,author_id uuid,author_name text,body text,internal_note boolean,created_at timestamptz,attachments jsonb)
+language sql
+security invoker
+set search_path=''
+as $function$
+  select m.id,m.author_type,m.author_id,p.name,m.body,m.internal_note,m.created_at,m.attachments
+  from private.platform_support_messages m
+  left join public.profiles p on p.id=m.author_id
+  where m.case_id=p_case_id
+  order by m.created_at asc limit 300;
+$function$;
+
+revoke all on function public.reply_my_support_case(uuid,uuid,text,jsonb) from public,anon,authenticated;
+revoke all on function public.list_my_support_messages(uuid,uuid) from public,anon,authenticated;
+revoke all on function public.list_admin_support_messages(uuid) from public,anon,authenticated;
+grant execute on function public.reply_my_support_case(uuid,uuid,text,jsonb) to service_role;
+grant execute on function public.list_my_support_messages(uuid,uuid) to service_role;
+grant execute on function public.list_admin_support_messages(uuid) to service_role;
+
+commit;
+
 );
 
 drop policy if exists "Support case owners can read support attachments" on storage.objects;
