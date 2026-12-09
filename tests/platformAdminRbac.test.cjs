@@ -77,3 +77,12 @@ test('admin access context returns only the authenticated staff member permissio
   assert.match(route, /permissions\.includes\('platform\.overview\.read'\)/);
   assert.match(route, /return res\.json\(\{ isAdmin, permissions \}\)/);
 });
+
+
+test('LIVE economy write access is separate from read access and payout review', () => {
+  const financePermission = fs.readFileSync(path.join(root, 'supabase/migrations/20261209234200_platform_finance_economy_manage_permission.sql'), 'utf8');
+  assert.match(financePermission, /'super_admin', 'finance\.economy\.manage'/);
+  assert.doesNotMatch(financePermission, /finance_analyst|payout_reviewer|finance\.payouts\.review/);
+  assert.match(migration, /'finance_analyst','finance\.economy\.read'/);
+  assert.match(migration, /'payout_reviewer','finance\.payouts\.review'/);
+});
