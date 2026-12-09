@@ -28,6 +28,10 @@ test('LIVE economy reconciliation checks Sparks, purchases, gifts, earnings and 
   ]) assert.ok(migration.includes(check), 'missing reconciliation check: ' + check);
   assert.match(migration, /healthy', v_issue_count = 0/);
   assert.match(migration, /openPurchaseRiskEvents/);
+  assert.match(migration, /unmatchedPurchaseRiskEvents/);
+  assert.match(migration, /failedPurchaseRiskEvents/);
+  assert.match(migration, /sparkPackagesConfigured/);
+  assert.match(migration, /activeCreatorRewardRules/);
   assert.match(migration, /REVOKE ALL ON FUNCTION public\.reconcile_live_economy\(\)[\s\S]*FROM PUBLIC, anon, authenticated/);
   assert.match(migration, /GRANT EXECUTE ON FUNCTION public\.reconcile_live_economy\(\)[\s\S]*TO service_role/);
   const responsePayload = migration.slice(migration.indexOf("RETURN jsonb_build_object"), migration.indexOf("END;\n$function$"));
