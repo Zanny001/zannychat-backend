@@ -50,3 +50,9 @@ test('case creation uses a named unique constraint to avoid PL/pgSQL output-colu
   assert.match(fix, /p_severity is null/);
   assert.match(fix, /p_category is null/);
 });
+
+test('specific safety router is mounted before the general platform router to avoid double middleware', () => {
+  const safetyMount = index.indexOf("app.use('/admin/platform/safety', platformSafetyAdminRouter)");
+  const generalMount = index.indexOf("app.use('/admin/platform', platformAdminRouter)");
+  assert.ok(safetyMount >= 0 && generalMount >= 0 && safetyMount < generalMount);
+});
