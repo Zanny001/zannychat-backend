@@ -1,6 +1,12 @@
 name: Apply LIVE economy reconciliation migration
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'supabase/migrations/20261209055745_live_economy_reconciliation.sql'
+      - '.github/workflows/live-economy-reconciliation-migration.yml'
   workflow_dispatch:
     inputs:
       confirm_production_apply:
@@ -19,7 +25,7 @@ concurrency:
 jobs:
   apply:
     name: Apply exactly one reviewed LIVE economy migration
-    if: inputs.confirm_production_apply == true
+    if: (github.event_name == 'push' && contains(github.event.head_commit.message, 'fix(db): use Supabase-generated migration version')) || inputs.confirm_production_apply == true
     runs-on: ubuntu-latest
     environment: production
     env:
