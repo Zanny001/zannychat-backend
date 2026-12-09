@@ -40,10 +40,18 @@ router.get('/', async (req, res) => {
       runtimeConfiguration: {
         paystackSecretConfigured: Boolean(String(process.env.PAYSTACK_SECRET_KEY || '').trim()),
         paystackWebhookSecretConfigured: Boolean(String(process.env.PAYSTACK_WEBHOOK_SECRET || '').trim()),
+        paystackWebhookLegacyVerificationAvailable: Boolean(String(process.env.PAYSTACK_SECRET_KEY || '').trim()),
         purchasesEnabled: enabled('LIVE_PURCHASES_ENABLED'),
         riskWebhooksReady: enabled('LIVE_PURCHASES_RISK_WEBHOOKS_READY'),
         googlePlayBillingEnabled: enabled('LIVE_GOOGLE_PLAY_BILLING_ENABLED'),
         payoutsEnabled: enabled('LIVE_PAYOUTS_ENABLED'),
+        payoutProviderConfigured: Boolean(String(process.env.PAYSTACK_SECRET_KEY || '').trim()),
+        payoutTransferOtpDisabled: enabled('LIVE_PAYOUTS_TRANSFER_OTP_DISABLED'),
+        payoutFeePolicyConfigured: enabled('LIVE_PAYOUTS_FEE_POLICY_CONFIGURED'),
+        payoutEnvironmentGatesConfigured: Boolean(String(process.env.PAYSTACK_SECRET_KEY || '').trim())
+          && enabled('LIVE_PAYOUTS_ENABLED')
+          && enabled('LIVE_PAYOUTS_TRANSFER_OTP_DISABLED')
+          && enabled('LIVE_PAYOUTS_FEE_POLICY_CONFIGURED'),
       },
     });
   } catch (error) {

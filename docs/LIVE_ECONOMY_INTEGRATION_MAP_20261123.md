@@ -114,7 +114,7 @@ A withdrawal requires all of the following on the server:
 
 The bank account number is sent to Paystack for resolution; ZannyChat retains the provider recipient token, bank/account name and masked last four digits, not the full account number or BVN/NIN.
 
-A safe manual fallback now exists: `yarn run jobs:reconciliation`. It checks at most 100 payouts older than five minutes, verifies each reference/amount/currency with Paystack, and conditionally updates only records still in `requested` or `processing`. This is operator-run, not an automatic scheduler.
+Automatic payout reconciliation is wired into the production backend process. It performs a startup check after a 10-second warmup and then checks at a one-minute interval, with overlapping runs suppressed. Each batch checks at most 100 payouts older than five minutes, verifies the exact reference, amount, currency and reserved beneficiary with Paystack, and conditionally updates only records still in `requested` or `processing`. The operator command `yarn run jobs:reconciliation` remains available as a manual fallback. The worker fails closed when Supabase or Paystack credentials are unavailable; uncertain transfer outcomes remain reserved until provider verification succeeds.
 
 ## 6. Translation
 
@@ -154,7 +154,7 @@ The five seeded gift definitions are active. The zero counts mean the production
 
 - Create and approve actual Sparks package SKUs and prices for web.
 - Complete the iOS StoreKit client merge, App Store Connect setup, non-production sandbox purchase acceptance and production refund/notification acceptance before enabling native purchase buttons. Google Play server verification and Apple server verification/refund paths are implemented; neither provider has active production packages.
-- Configure Paystack live credentials, unified webhook endpoint, webhook signing secret, transfer capability and merchant funding.
+- Configure Paystack live credentials, unified webhook endpoint, webhook signing secret (the legacy signature uses the Paystack API secret; timestamped v2 signatures require `PAYSTACK_WEBHOOK_SECRET`), transfer capability and merchant funding.
 - Approve creator share, clearance hours, minimum withdrawal, fee allocation and payout policy.
 - Select and implement the creator identity/KYC provider and manual review/appeal operations; do not collect BVN/NIN or identity documents without an approved provider and privacy design.
 - Configure and test transfer approval/OTP behavior and a monitored recurring reconciliation mechanism before claiming automatic payout recovery.
