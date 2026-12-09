@@ -267,7 +267,27 @@ router.post('/support/cases/:caseId/messages', requirePlatformPermission('suppor
       p_case_id: caseId, p_actor_id: req.user.id, p_body: body, p_internal_note: internalNote,
     });
     if (error) throw error;
-    return res.status(201).json({ sent: true, messageId: data });
+    let notification = { acceptedByExpo: 0, failed: 0, noTokens: true, skipped: internalNote };
+    if (!internalNote) {
+      try {
+        const { data: cases, error: caseError } = await supabaseAdmin.rpc('get_admin_support_case', { p_case_id: caseId });
+        if (caseError) throw caseError;
+        const supportCase = cases?.[0];
+        if (supportCase?.user_id) {
+          const { sendPushToUser } = require('../config/pushClient');
+          const result = await sendPushToUser(supportCase.user_id, {
+            title: 'ZannyChat Support replied',
+            body: 'Your support request #' + supportCase.case_number + ' has a new reply.',
+            data: { type: 'support_reply', caseId, caseNumber: supportCase.case_number },
+          });
+          notification = { acceptedByExpo: Number(result?.sent) || 0, failed: Number(result?.failed) || 0, noTokens: Boolean(result?.noTokens) };
+        }
+      } catch (pushError) {
+        console.warn('[platform-admin] support reply push was not accepted:', pushError?.message || pushError);
+        notification = { acceptedByExpo: 0, failed: 1, noTokens: false, unavailable: true };
+      }
+    }
+    return res.status(201).json({ sent: true, messageId: data, notification });
   } catch (error) {
     console.error('[platform-admin] support message failed:', error?.message || error);
     return res.status(400).json({ error: 'Support message could not be sent.' });
