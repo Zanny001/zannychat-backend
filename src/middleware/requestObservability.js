@@ -2,6 +2,7 @@ const { randomUUID } = require('node:crypto');
 
 function requestObservability(req, res, next) {
   const requestId = randomUUID();
+  req.requestId = requestId;
   const startedAt = process.hrtime.bigint();
 
   res.setHeader('X-Request-Id', requestId);
