@@ -94,11 +94,25 @@ router.patch('/cases/:caseId', requirePlatformPermission('safety.case.manage'), 
   if (!UUID.test(caseId) || !STATUSES.has(status)
       || (severity !== null && !SEVERITIES.has(severity))
       || (category !== null && !CATEGORIES.has(category))
-      || (assignedTo !== null && (!UUID.test(assignedTo) || !platformAdminIds().has(assignedTo.toLowerCase())))
+      || (assignedTo !== null && !UUID.test(assignedTo))
       || typeof reason !== 'string' || reason.trim().length < 5 || reason.trim().length > 500) {
     return res.status(400).json({ error: 'Provide valid case changes and a reason of 5–500 characters.' });
   }
   try {
+    if (assignedTo !== null) {
+      const { data: staff, error: staffError } = await supabaseAdmin.rpc('list_platform_admin_staff', {
+        p_limit: 100, p_offset: 0,
+      });
+      if (staffError) throw staffError;
+      const eligibleAssignee = (staff || []).some((member) =>
+        String(member.user_id || '').toLowerCase() === assignedTo.toLowerCase()
+        && member.enabled === true
+        && ['trust_safety', 'super_admin'].includes(member.role_key)
+      );
+      if (!eligibleAssignee) {
+        return res.status(400).json({ error: 'Safety cases can only be assigned to enabled Trust & Safety staff or super administrators.' });
+      }
+    }
     const { data, error } = await supabaseAdmin.rpc('update_admin_safety_case', {
       p_actor_id: req.user.id, p_case_id: caseId, p_status: status,
       p_severity: severity, p_category: category, p_assigned_to: assignedTo, p_reason: reason.trim(),
