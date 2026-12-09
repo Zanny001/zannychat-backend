@@ -167,3 +167,16 @@ test('support message authors can be removed without blocking retained case-hist
   assert.match(migration, /alter column author_id drop not null/);
   assert.match(migration, /foreign key \(author_id\) references auth\.users\(id\) on delete set null/);
 });
+
+test('support metrics are permission-gated, audited and report actual response/resolution durations', () => {
+  assert.match(route, /router\.get\('\/support\/metrics', requirePlatformPermission\('support\.read'\)/);
+  assert.match(route, /list_admin_support_metrics/);
+  assert.match(route, /platform\.support\.metrics\.read/);
+  const migration = fs.readFileSync(require.resolve('../supabase/migrations/20261209165900_support_response_metrics.sql'), 'utf8');
+  assert.match(migration, /first_staff_response_at/);
+  assert.match(migration, /median_first_response_minutes/);
+  assert.match(migration, /median_resolution_minutes/);
+  assert.match(migration, /percentile_cont\(0\.5\)/);
+  assert.match(migration, /SECURITY INVOKER/i);
+  assert.match(migration, /to service_role/);
+});
