@@ -6,6 +6,7 @@ on:
     paths:
       - ".github/workflows/apply-per-user-chat-history-visibility.yml"
       - "supabase/migrations/20261209234000_per_user_chat_history_visibility.sql"
+      - "supabase/migrations/20261209234200_platform_finance_economy_manage_permission.sql"
       - "supabase/migrations/20261209234500_notification_delivery_preferences.sql"
   workflow_dispatch:
     inputs:
@@ -53,6 +54,7 @@ jobs:
           WORKDIR="$(mktemp -d "${RUNNER_TEMP}/zannychat-history-visibility.XXXXXX")"
           mkdir -p "$WORKDIR/supabase/migrations"
           cp supabase/migrations/20261209234000_per_user_chat_history_visibility.sql "$WORKDIR/supabase/migrations/"
+          cp supabase/migrations/20261209234200_platform_finance_economy_manage_permission.sql "$WORKDIR/supabase/migrations/"
           cp supabase/migrations/20261209234500_notification_delivery_preferences.sql "$WORKDIR/supabase/migrations/"
           cat > "$WORKDIR/supabase/config.toml" <<'TOML'
           project_id = "zannychat-history-visibility"
@@ -94,7 +96,7 @@ jobs:
             gsub(/[`[:space:]]/, "", remote_version)
             if (local_version != "" && remote_version == "") print local_version
           }' | sort)"
-          EXPECTED="$(printf '%s\n' '20261209234000' '20261209234500' | sort)"
+          EXPECTED="$(printf '%s\n' '20261209234000' '20261209234200' '20261209234500' | sort)"
           if [ -z "$PENDING" ]; then
             echo "No pending premium messaging migrations; production history is already current."
             echo "pending=false" >> "$GITHUB_OUTPUT"
