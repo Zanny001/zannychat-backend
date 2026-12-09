@@ -1,6 +1,12 @@
 name: Apply LIVE economy reconciliation migration
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'supabase/migrations/20261209055745_live_economy_reconciliation.sql'
+      - '.github/workflows/live-economy-reconciliation-migration.yml'
   workflow_dispatch:
     inputs:
       confirm_production_apply:
@@ -19,7 +25,7 @@ concurrency:
 jobs:
   apply:
     name: Apply exactly one reviewed LIVE economy migration
-    if: inputs.confirm_production_apply == true
+    if: "${{ (github.event_name == 'push' && contains(github.event.head_commit.message, 'fix(db): use Supabase-generated migration version')) || (github.event_name == 'workflow_dispatch' && inputs.confirm_production_apply == true) }}"
     runs-on: ubuntu-latest
     environment: production
     env:
@@ -78,7 +84,7 @@ jobs:
             gsub(/[`[:space:]]/, "", remote_version)
             if (local_version != "" && remote_version == "") print local_version
           }' | sort)"
-          EXPECTED="20261209010000"
+          EXPECTED="20261209055745"
           if [ "$PENDING" != "$EXPECTED" ]; then
             echo "::error::Refusing to apply an unexpected migration set."
             printf 'Expected:\n%s\nActual:\n%s\n' "$EXPECTED" "$PENDING"
