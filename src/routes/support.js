@@ -39,7 +39,7 @@ async function signSupportAttachments(messages, caseId, userId) {
       const path = typeof item?.path === 'string' ? item.path : '';
       if (!path.startsWith(caseId + '/' + userId + '/')) return { ...item, signedUrl: null };
       try {
-        const { data, error } = await supabaseAdmin.storage.from('support-attachments').createSignedUrl(path, 600);
+        const { data, error } = await supabaseAdmin.storage.from('support-attachments').createSignedUrl(path, 600, { download: true });
         return { ...item, signedUrl: error ? null : data?.signedUrl || null };
       } catch (_) {
         return { ...item, signedUrl: null };
