@@ -114,3 +114,29 @@ test('client diagnostics persistence stores only redacted, allow-listed error me
   assert.doesNotMatch(migration, /user_id|email|ip_address|component_stack|request_url/);
   assert.match(migration, /grant execute on function public\.list_admin_client_diagnostic_summary/);
 });
+
+test('support admin APIs enforce scoped permissions, audit reads and require reasons for changes', () => {
+  assert.match(route, /router\.get\('\/support\/cases', requirePlatformPermission\('support\.read'\)/);
+  assert.match(route, /router\.get\('\/support\/cases\/:caseId', requirePlatformPermission\('support\.read'\)/);
+  assert.match(route, /router\.patch\('\/support\/cases\/:caseId', requirePlatformPermission\('support\.manage'\)/);
+  assert.match(route, /router\.post\('\/support\/cases\/:caseId\/messages', requirePlatformPermission\('support\.manage'\)/);
+  assert.match(route, /platform\.support\.cases\.search/);
+  assert.match(route, /platform\.support\.case\.read/);
+  assert.match(route, /reason.length < 5/);
+  assert.match(route, /add_admin_support_message/);
+});
+
+test('user support routes scope cases to authenticated actor and hide internal notes', () => {
+  const source = fs.readFileSync(require.resolve('../src/routes/support.js'), 'utf8');
+  const migration = fs.readFileSync(require.resolve('../supabase/migrations/20261209165500_platform_support_case_management.sql'), 'utf8');
+  assert.match(source, /router\.use\(requireAuth/);
+  assert.match(source, /p_user_id: req\.user\.id/);
+  assert.match(source, /create_support_case/);
+  assert.match(source, /reply_my_support_case/);
+  assert.match(migration, /m\.internal_note=false/);
+  assert.match(migration, /RLS/);
+  assert.match(migration, /private\.platform_support_messages/);
+  assert.match(migration, /grant execute on function public\.list_admin_support_messages/);
+  assert.match(migration, /platform\.support\.case\.updated/);
+  assert.doesNotMatch(migration, /grant execute on function public\.create_support_case[^;]+ to authenticated/);
+});
