@@ -41,11 +41,13 @@ test('LIVE economy reconciliation checks Sparks, purchases, gifts, earnings and 
   assert.doesNotMatch(responsePayload, /user_id|creator_id|provider_reference|account_number|email/i);
 });
 
-test('LIVE economy reconciliation API is authenticated, allowlisted, rate-limited and aggregate-only', () => {
+test('LIVE economy reconciliation API is authenticated, finance-RBAC-gated, rate-limited and aggregate-only', () => {
   assert.match(route, /router\.use\(requireAdminSession, makeLimiter/);
-  assert.match(route, /LIVE_ECONOMY_ADMIN_USER_IDS/);
+  assert.match(route, /has_platform_admin_permission/);
+  assert.match(route, /finance\.economy\.read/);
   assert.match(route, /router\.get\('\/access'/);
   assert.match(route, /status\(403\)/);
+  assert.doesNotMatch(route, /LIVE_ECONOMY_ADMIN_USER_IDS/);
   assert.match(route, /supabaseAdmin\.rpc\('reconcile_live_economy'\)/);
   assert.match(route, /reconciliation: data/);
   assert.match(route, /runtimeConfiguration/);
