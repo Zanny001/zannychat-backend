@@ -1,0 +1,90 @@
+const express = require('express');
+const { requireAuth } = require('../middleware/requireAuth');
+const { makeLimiter } = require('../middleware/rateLimit');
+const { supabaseAdmin } = require('../config/supabaseAdmin');
+
+const router = express.Router();
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const CATEGORIES = new Set(['account','billing','live','calls','privacy','bug','other']);
+router.use(requireAuth, makeLimiter({ windowMs: 60 * 1000, max: 30, error: 'Support requests are rate-limited. Please wait before retrying.' }));
+
+router.get('/cases', async (req, res) => {
+  if (!supabaseAdmin) return res.status(503).json({ error: 'Support service is unavailable' });
+  try {
+    const { data, error } = await supabaseAdmin.rpc('list_my_support_cases', { p_user_id: req.user.id });
+    if (error) throw error;
+    res.set('Cache-Control', 'no-store');
+    return res.json({ cases: data || [] });
+  } catch (error) {
+    console.error('[support] user case list failed:', error?.message || error);
+    return res.status(503).json({ error: 'Could not load your support requests' });
+  }
+});
+
+router.post('/cases', makeLimiter({ windowMs: 60 * 60 * 1000, max: 5, error: 'You have created too many support requests. Please try again later.' }), async (req, res) => {
+  const subject = typeof req.body?.subject === 'string' ? req.body.subject.trim() : '';
+  const category = typeof req.body?.category === 'string' ? req.body.category : '';
+  const body = typeof req.body?.message === 'string' ? req.body.message.trim() : '';
+  if (subject.length < 5 || subject.length > 120 || !CATEGORIES.has(category) || body.length < 10 || body.length > 5000) {
+    return res.status(400).json({ error: 'Enter a subject (5–120 characters), category and description (10–5000 characters).' });
+  }
+  if (!supabaseAdmin) return res.status(503).json({ error: 'Support service is unavailable' });
+  try {
+    const { data, error } = await supabaseAdmin.rpc('create_support_case', {
+      p_user_id: req.user.id, p_subject: subject, p_category: category, p_body: body,
+    });
+    if (error) throw error;
+    const created = data?.[0];
+    if (!created?.case_id) throw new Error('Support case creation returned no case identifier');
+    res.set('Cache-Control', 'no-store');
+    return res.status(201).json({ case: created });
+  } catch (error) {
+    console.error('[support] case creation failed:', error?.message || error);
+    return res.status(503).json({ error: 'Your support request could not be created. Please retry.' });
+  }
+});
+
+router.get('/cases/:caseId', async (req, res) => {
+  const caseId = String(req.params.caseId || '');
+  if (!UUID.test(caseId)) return res.status(400).json({ error: 'Invalid support case identifier' });
+  if (!supabaseAdmin) return res.status(503).json({ error: 'Support service is unavailable' });
+  try {
+    const [{ data: cases, error: caseError }, { data: messages, error: messageError }] = await Promise.all([
+      supabaseAdmin.rpc('get_my_support_case', { p_user_id: req.user.id, p_case_id: caseId }),
+      supabaseAdmin.rpc('list_my_support_messages', { p_user_id: req.user.id, p_case_id: caseId }),
+    ]);
+    if (caseError) throw caseError;
+    if (messageError) throw messageError;
+    if (!cases?.[0]) return res.status(404).json({ error: 'Support case not found' });
+    res.set('Cache-Control', 'no-store');
+    return res.json({ case: cases[0], messages: messages || [] });
+  } catch (error) {
+    console.error('[support] case detail failed:', error?.message || error);
+    return res.status(503).json({ error: 'Could not load this support request' });
+  }
+});
+
+router.post('/cases/:caseId/messages', async (req, res) => {
+  const caseId = String(req.params.caseId || '');
+  const message = typeof req.body?.message === 'string' ? req.body.message.trim() : '';
+  if (!UUID.test(caseId) || message.length < 1 || message.length > 5000) {
+    return res.status(400).json({ error: 'Provide a valid case and message (1–5000 characters).' });
+  }
+  if (!supabaseAdmin) return res.status(503).json({ error: 'Support service is unavailable' });
+  try {
+    const { data, error } = await supabaseAdmin.rpc('reply_my_support_case', {
+      p_user_id: req.user.id, p_case_id: caseId, p_body: message,
+    });
+    if (error) {
+      if (/closed/i.test(error.message || '')) return res.status(409).json({ error: 'This case is closed. Create a new request to continue.' });
+      throw error;
+    }
+    if (data !== true) return res.status(404).json({ error: 'Support case not found' });
+    return res.status(201).json({ sent: true });
+  } catch (error) {
+    console.error('[support] user reply failed:', error?.message || error);
+    return res.status(503).json({ error: 'Your reply could not be sent. Please retry.' });
+  }
+});
+
+module.exports = router;
