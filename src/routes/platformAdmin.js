@@ -11,6 +11,21 @@ function platformAdminIds() {
     .split(',').map((value) => value.trim().toLowerCase()).filter((value) => UUID.test(value)));
 }
 
+async function writeAuditEvent(req, event) {
+  if (!supabaseAdmin) throw new Error('Admin audit storage is unavailable');
+  const { error } = await supabaseAdmin.rpc('record_admin_audit_event', {
+    p_actor_id: req.user.id,
+    p_action: event.action,
+    p_target_type: event.targetType,
+    p_target_id: event.targetId || null,
+    p_reason: event.reason || null,
+    p_request_id: req.requestId || null,
+    p_outcome: event.outcome || 'success',
+    p_metadata: event.metadata || {},
+  });
+  if (error) throw error;
+}
+
 function requirePlatformAdmin(req, res, next) {
   const allowed = platformAdminIds();
   if (allowed.size === 0) return res.status(503).json({ error: 'Platform administration is not configured' });
@@ -59,6 +74,11 @@ router.get('/users', requirePlatformAdmin, async (req, res) => {
       .order('created_at', { ascending: false })
       .range(offset, offset + limit - 1);
     if (error) throw error;
+    await writeAuditEvent(req, {
+      action: 'platform.users.search',
+      targetType: 'profile_directory',
+      metadata: { queryLength: query.length, returnedCount: (data || []).length, limit, offset },
+    });
     return res.json({
       users: data || [],
       pagination: { limit, offset, total: Number.isSafeInteger(count) ? count : null, hasMore: Number.isSafeInteger(count) ? offset + (data || []).length < count : null },
@@ -70,6 +90,37 @@ router.get('/users', requirePlatformAdmin, async (req, res) => {
   }
 });
 
+router.get('/audit', requirePlatformAdmin, async (req, res) => {
+  const limit = Number(req.query.limit || 50);
+  const offset = Number(req.query.offset || 0);
+  const actorId = typeof req.query.actorId === 'string' ? req.query.actorId.trim() : '';
+  const action = typeof req.query.action === 'string' ? req.query.action.trim() : '';
+  if (!Number.isInteger(limit) || limit < 1 || limit > 100
+      || !Number.isInteger(offset) || offset < 0 || offset > 10000
+      || (actorId && !UUID.test(actorId))
+      || (action && (action.length > 120 || !/^[a-z0-9][a-z0-9._-]*$/.test(action)))) {
+    return res.status(400).json({ error: 'Invalid audit filters or pagination.' });
+  }
+  try {
+    await writeAuditEvent(req, {
+      action: 'platform.audit.read',
+      targetType: 'admin_audit_events',
+      metadata: { limit, offset, actorFilterApplied: Boolean(actorId), actionFilterApplied: Boolean(action) },
+    });
+    const { data, error } = await supabaseAdmin.rpc('list_admin_audit_events', {
+      p_limit: limit,
+      p_offset: offset,
+      p_actor_id: actorId || null,
+      p_action: action || null,
+    });
+    if (error) throw error;
+    return res.json({ events: data || [], pagination: { limit, offset }, observedAt: new Date().toISOString() });
+  } catch (error) {
+    console.error('[platform-admin] audit lookup failed:', error?.message || error);
+    return res.status(503).json({ error: 'Administrative audit history is temporarily unavailable' });
+  }
+});
+
 router.get('/overview', requirePlatformAdmin, async (_req, res) => {
   const observedAt = new Date().toISOString();
   try {
@@ -77,6 +128,11 @@ router.get('/overview', requirePlatformAdmin, async (_req, res) => {
       countRows('profiles'),
       countRows('reports'),
     ]);
+    await writeAuditEvent(_req, {
+      action: 'platform.overview.read',
+      targetType: 'platform_overview',
+      metadata: { registeredUsersAvailable: registeredUsers.available, reportsReceivedAvailable: reportsReceived.available },
+    });
     return res.json({
       observedAt,
       metrics: {
