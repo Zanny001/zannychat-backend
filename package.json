@@ -79,7 +79,8 @@
     "test:call-quality-telemetry": "node --test tests/callQualityTelemetry.test.cjs",
     "test:platform-safety-admin": "node --test tests/platformSafetyAdminRoute.test.cjs",
     "test:platform-analytics": "node --test tests/platformAnalytics.test.cjs",
-    "test:platform-security-posture": "node --test tests/platformSecurityPosture.test.cjs"
+    "test:platform-security-posture": "node --test tests/platformSecurityPosture.test.cjs",
+    "test:admin-session-activity": "node --test tests/adminSessionActivity.test.cjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.45.0",
