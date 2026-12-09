@@ -37,6 +37,30 @@ async function paystackRequest(path, options = {}) {
   return payload.data;
 }
 
+router.post('/verification/request', async (req, res) => {
+  try {
+    const { data, error } = await supabaseAdmin.rpc('request_live_creator_payout_profile_review', {
+      p_creator_id: req.user.id,
+    });
+    if (error) {
+      if (error.code === 'P0002') return res.status(404).json({ error: 'Creator account not found' });
+      if (error.code === '22023') return res.status(400).json({ error: 'Invalid verification request' });
+      throw error;
+    }
+    return res.status(data?.requestCreated ? 202 : 200).json({
+      reviewRequest: data,
+      message: data?.verificationStatus === 'verified'
+        ? 'Your creator payout verification is already approved.'
+        : data?.verificationStatus === 'pending'
+          ? 'Your payout verification request is pending review.'
+          : 'Your payout verification status is not eligible for a new request.',
+    });
+  } catch (error) {
+    console.error('[live-payouts] verification request failed:', error?.message || error);
+    return res.status(503).json({ error: 'Could not submit your payout verification request' });
+  }
+});
+
 router.get('/eligibility', async (req, res) => {
   try {
     const [{ data: profile, error: profileError }, { data: rule, error: ruleError }] = await Promise.all([
