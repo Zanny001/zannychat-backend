@@ -80,6 +80,7 @@ jobs:
           yarn run test:call-quality-telemetry
           yarn run test:platform-safety-admin
           yarn run test:platform-analytics
+          yarn run test:platform-security-posture
 
       - name: Run LIVE and replay tests
         run: |
