@@ -27,7 +27,8 @@ test('staff safety data is private, RLS protected and service-role-only', () => 
 
 test('staff safety APIs require platform admin sessions and audit all sensitive reads', () => {
   assert.match(route, /router\.use\(requireAdminSession/);
-  assert.match(route, /requirePlatformAdmin/);
+  assert.match(route, /requirePlatformPermission\('safety.read'\)/);
+  assert.match(route, /requirePlatformPermission\('safety.case.manage'\)/);
   assert.match(route, /router\.get\('\/reports'/);
   assert.match(route, /router\.get\('\/cases'/);
   assert.match(route, /router\.post\('\/cases'/);
