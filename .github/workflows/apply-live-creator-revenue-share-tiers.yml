@@ -55,7 +55,7 @@ jobs:
           [db.seed]
           enabled = false
           TOML
-          printf 'workdir=%s\\n' "$WORKDIR" >> "$GITHUB_OUTPUT"
+          printf 'workdir=%s\n' "$WORKDIR" >> "$GITHUB_OUTPUT"
       - name: Confirm the exact production pending migration set
         env:
           WORKDIR: ${{ steps.workspace.outputs.workdir }}
