@@ -83,6 +83,7 @@ jobs:
           yarn run test:platform-security-posture
           yarn run test:platform-support-security
           yarn run test:support-case-unassignment
+          yarn run test:support-agent-least-privilege
           yarn run test:admin-session-activity
 
       - name: Run LIVE and replay tests
