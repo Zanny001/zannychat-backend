@@ -12,7 +12,7 @@ test('platform admin access is independently session-authenticated, allowlisted 
   assert.match(route, /router\.use\(requireAdminSession, makeLimiter/);
   assert.match(route, /PLATFORM_ADMIN_USER_IDS/);
   assert.match(route, /router\.get\('\/access'/);
-  assert.match(route, /router\.get\('\/overview', requirePlatformAdmin/);
+  assert.match(route, /router\.get\('\/overview', requirePlatformPermission\('platform.overview.read'\)/);
   assert.match(route, /status\(403\)/);
   assert.match(route, /status\(503\)/);
   assert.match(route, /Cache-Control', 'no-store'/);
@@ -40,7 +40,7 @@ test('platform admin allowlist is documented separately from LIVE economy and pa
 });
 
 test('platform user directory is paginated, allowlisted and excludes private profile fields', () => {
-  assert.match(route, /router\.get\('\/users', requirePlatformAdmin/);
+  assert.match(route, /router\.get\('\/users', requirePlatformPermission\('platform.overview.read'\)/);
   assert.match(route, /req\.query\.q/);
   assert.match(route, /query\.length < 2/);
   assert.match(route, /limit > 50/);
@@ -52,7 +52,7 @@ test('platform user directory is paginated, allowlisted and excludes private pro
 });
 
 test('creator directory is audited, paginated and excludes payout/earnings details', () => {
-  assert.match(route, /router\.get\('\/creators', requirePlatformAdmin/);
+  assert.match(route, /router\.get\('\/creators', requirePlatformPermission/);
   assert.match(route, /list_admin_creators/);
   assert.match(route, /platform\.creators\.search/);
   assert.match(route, /queryLength: query\.length/);
@@ -61,7 +61,7 @@ test('creator directory is audited, paginated and excludes payout/earnings detai
 });
 
 test('LIVE room operations endpoint is audited and excludes internal room credentials and descriptions', () => {
-  assert.match(route, /router\.get\('\/live\/rooms', requirePlatformAdmin/);
+  assert.match(route, /router\.get\('\/live\/rooms', requirePlatformPermission/);
   assert.match(route, /list_admin_live_rooms/);
   assert.match(route, /platform\.live\.rooms\.search/);
   assert.match(route, /status && !\['live', 'ended'\]\.includes\(status\)/);
