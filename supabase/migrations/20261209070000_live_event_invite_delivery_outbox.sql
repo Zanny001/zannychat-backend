@@ -90,7 +90,7 @@ BEGIN
       SET invited_by = EXCLUDED.invited_by,
           status = 'pending',
           updated_at = EXCLUDED.updated_at
-      WHERE public.live_event_invites.status <> 'accepted'
+      WHERE live_event_invites.status <> 'accepted'
     RETURNING updated_at INTO v_updated_at;
 
     IF FOUND THEN
