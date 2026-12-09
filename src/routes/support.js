@@ -9,15 +9,46 @@ const CATEGORIES = new Set(['account','billing','live','calls','privacy','bug','
 router.use(requireAuth, makeLimiter({ windowMs: 60 * 1000, max: 30, error: 'Support requests are rate-limited. Please wait before retrying.' }));
 
 router.get('/cases', async (req, res) => {
+  const archived = req.query.archived === 'true';
+  if (req.query.archived !== undefined && !['true', 'false'].includes(String(req.query.archived))) {
+    return res.status(400).json({ error: 'Invalid support archive filter.' });
+  }
   if (!supabaseAdmin) return res.status(503).json({ error: 'Support service is unavailable' });
   try {
-    const { data, error } = await supabaseAdmin.rpc('list_my_support_cases', { p_user_id: req.user.id });
+    const { data, error } = await supabaseAdmin.rpc('list_my_support_cases_v2', {
+      p_user_id: req.user.id, p_archived: archived,
+    });
     if (error) throw error;
     res.set('Cache-Control', 'no-store');
-    return res.json({ cases: data || [] });
+    return res.json({ cases: data || [], archived });
   } catch (error) {
     console.error('[support] user case list failed:', error?.message || error);
     return res.status(503).json({ error: 'Could not load your support requests' });
+  }
+});
+
+router.patch('/cases/:caseId/state', async (req, res) => {
+  const caseId = String(req.params.caseId || '');
+  const action = typeof req.body?.action === 'string' ? req.body.action : '';
+  if (!UUID.test(caseId) || !['archive', 'unarchive', 'hide', 'restore'].includes(action)) {
+    return res.status(400).json({ error: 'Provide a valid support case and action.' });
+  }
+  if (!supabaseAdmin) return res.status(503).json({ error: 'Support service is unavailable' });
+  try {
+    const { data, error } = await supabaseAdmin.rpc('set_my_support_case_state', {
+      p_user_id: req.user.id, p_case_id: caseId, p_action: action,
+    });
+    if (error) {
+      if (/only resolved or closed|archive this resolved/i.test(error.message || '')) {
+        return res.status(409).json({ error: error.message });
+      }
+      throw error;
+    }
+    if (data !== true) return res.status(404).json({ error: 'Support case not found' });
+    return res.json({ updated: true, action });
+  } catch (error) {
+    console.error('[support] user case state update failed:', error?.message || error);
+    return res.status(503).json({ error: 'Your support request could not be updated' });
   }
 });
 
