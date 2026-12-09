@@ -50,6 +50,7 @@ test('RTDN checklist documents the exact backend endpoint and separates Pub/Sub 
 });
 
 test('Google Play RTDN can authenticate and reconcile refunds while new purchase checkout is disabled', () => {
+  assert.ok(checklist.includes('RTDN notification authentication is independent of the new-purchase checkout flag.'));
   assert.match(googlePlayWebhook, /if \(!audience \|\| !serviceAccountEmail \|\| !process\.env\.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON\)/);
   assert.doesNotMatch(googlePlayWebhook, /LIVE_GOOGLE_PLAY_BILLING_ENABLED/);
   assert.match(googlePlayWebhook, /verifyGooglePubSubOidcToken\(match\[1\]/);
