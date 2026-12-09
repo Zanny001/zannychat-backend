@@ -28,7 +28,7 @@ Generate the password hash locally with scripts/generate-admin-password-hash.cjs
 
 ## Permission separation
 
-Do not set LIVE_PAYOUT_ADMIN_USER_IDS to true. Payout identity review is a separate permission from Sparks catalogue access and must not be granted by enabling the independent admin login. Do not activate payout transfers or creator withdrawals as part of this authentication change.
+Do not set `LIVE_PAYOUT_ADMIN_USER_IDS` to `true`. Payout identity review is a separate permission from Sparks catalogue access and must not be granted by enabling the independent admin login. Do not activate payout transfers or creator withdrawals as part of this authentication change.
 
 ## Safety
 
