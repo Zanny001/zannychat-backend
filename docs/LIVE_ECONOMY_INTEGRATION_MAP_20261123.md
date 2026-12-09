@@ -41,7 +41,7 @@ All routes below are mounted under the Render backend's authenticated API unless
 
 - `GET /live/purchases/packages`, `POST /live/purchases/initialize`, `GET /live/purchases/history`, and `GET /live/purchases/:purchaseId/receipt`.
 - `GET /live/creator-earnings/summary` and `GET /live/creator-earnings/history`.
-- `GET /live/creator-payouts/eligibility`, `/banks`, `/beneficiaries`, `POST /live/creator-payouts/beneficiaries`, `POST /live/creator-payouts/request`, and `GET /live/creator-payouts/history`.
+- `GET /live/creator-payouts/eligibility`, `/banks`, `/beneficiaries`, `POST /live/creator-payouts/beneficiaries`, `POST /live/creator-payouts/verification/request`, `POST /live/creator-payouts/request`, and `GET /live/creator-payouts/history`.
 
 ### Provider webhooks
 
@@ -101,6 +101,8 @@ Creator earnings are separate from Sparks and PK points:
 - The active server-managed creator reward rule applies its share in basis points and clearance hours.
 - Earnings remain pending until their clearance time, then become available through the server's earnings summary/withdrawal path.
 - Promotions, support adjustments and legacy Sparks do not create cash earnings.
+
+Creators can submit `POST /live/creator-payouts/verification/request` to create a pending identity-review case. The endpoint accepts no identity-document or national-ID fields. New and rejected profiles become pending; an existing pending request is idempotent; an already verified profile is not downgraded. Submitted/resubmitted events are recorded in a service-role-only append-only table. An allowlisted reviewer must still verify the creator through an approved external process and record the provider plus external evidence reference before any payout can be considered. The request itself does not enable withdrawals.
 
 A withdrawal requires all of the following on the server:
 
