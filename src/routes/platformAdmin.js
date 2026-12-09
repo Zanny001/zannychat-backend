@@ -2,6 +2,8 @@ const express = require('express');
 const { requireAdminSession } = require('../middleware/requireAdminSession');
 const { makeLimiter } = require('../middleware/rateLimit');
 const { supabaseAdmin } = require('../config/supabaseAdmin');
+const { removeRoomParticipant } = require('../services/livekitRoomAdmin');
+const { sendPushToUser } = require('../config/pushClient');
 
 const router = express.Router();
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -93,6 +95,139 @@ async function countRows(table) {
   }
   return { value: Number.isSafeInteger(count) ? count : null, available: Number.isSafeInteger(count) };
 }
+
+router.get('/live/rooms/:streamId/participants', requirePlatformPermission('live.reports.read'), async (req, res) => {
+  const streamId = String(req.params.streamId || '');
+  if (!UUID.test(streamId)) return res.status(400).json({ error: 'Invalid LIVE room identifier' });
+  try {
+    const { data: stream, error: streamError } = await supabaseAdmin.from('live_streams')
+      .select('id,title,status,creator_id').eq('id', streamId).maybeSingle();
+    if (streamError) throw streamError;
+    if (!stream) return res.status(404).json({ error: 'LIVE room not found' });
+    const { data: rows, error: participantError } = await supabaseAdmin.from('live_stream_participants')
+      .select('id,user_id,role,status,joined_at,left_at')
+      .eq('stream_id', streamId).in('role', ['viewer','guest']).in('status', ['joined','blocked'])
+      .order('joined_at', { ascending: true }).limit(500);
+    if (participantError) throw participantError;
+    const userIds = [...new Set((rows || []).map((row) => row.user_id).filter((id) => UUID.test(String(id || ''))))];
+    const { data: profiles, error: profileError } = userIds.length
+      ? await supabaseAdmin.from('profiles').select('id,name,username').in('id', userIds)
+      : { data: [], error: null };
+    if (profileError) throw profileError;
+    const profileById = new Map((profiles || []).map((profile) => [profile.id, profile]));
+    await writeAuditEvent(req, { action: 'platform.live.participants.read', targetType: 'live_room',
+      targetId: streamId, metadata: { returnedCount: (rows || []).length, roomStatus: stream.status } });
+    return res.json({ room: { streamId, title: stream.title, status: stream.status },
+      participants: (rows || []).map((row) => ({ participantId: row.id, userId: row.user_id,
+        name: profileById.get(row.user_id)?.name || 'ZannyChat user',
+        username: profileById.get(row.user_id)?.username || null,
+        role: row.role, status: row.status, joinedAt: row.joined_at, leftAt: row.left_at })),
+      observedAt: new Date().toISOString() });
+  } catch (error) {
+    console.error('[platform-admin] LIVE participant list failed:', error?.message || error);
+    return res.status(503).json({ error: 'LIVE participant list is temporarily unavailable' });
+  }
+});
+
+router.post('/live/rooms/:streamId/participants/:userId/remove', requirePlatformPermission('live.participants.moderate'), async (req, res) => {
+  const streamId = String(req.params.streamId || '');
+  const userId = String(req.params.userId || '');
+  const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
+  if (!UUID.test(streamId) || !UUID.test(userId) || reason.length < 5 || reason.length > 500) {
+    return res.status(400).json({ error: 'Provide a valid LIVE participant and a reason of 5–500 characters.' });
+  }
+  let participant = null;
+  let stream = null;
+  try {
+    const { data, error } = await supabaseAdmin.from('live_streams')
+      .select('id,title,status,creator_id,room_name').eq('id', streamId).maybeSingle();
+    if (error) throw error;
+    stream = data;
+    if (!stream || stream.status !== 'live') return res.status(404).json({ error: 'LIVE room is not active' });
+    if (userId === stream.creator_id) return res.status(400).json({ error: 'The creator cannot be removed as a participant' });
+    const { data: found, error: participantError } = await supabaseAdmin.from('live_stream_participants')
+      .select('id,user_id,role,status').eq('stream_id', streamId).eq('user_id', userId).maybeSingle();
+    if (participantError) throw participantError;
+    participant = found;
+    if (!participant || !['viewer','guest'].includes(participant.role) || !['joined','blocked'].includes(participant.status)) {
+      return res.status(404).json({ error: 'Joined or previously blocked participant not found' });
+    }
+    await writeAuditEvent(req, { action: 'platform.live.participant.remove.requested', targetType: 'live_stream_participant',
+      targetId: participant.id, reason, outcome: 'success', metadata: { streamId, userId, role: participant.role, stage: 'requested' } });
+    if (participant.status === 'joined') {
+      const now = new Date().toISOString();
+      const { data: blocked, error: blockError } = await supabaseAdmin.from('live_stream_participants')
+        .update({ status: 'blocked', left_at: now, last_seen_at: now })
+        .eq('id', participant.id).eq('status', 'joined').select('id').maybeSingle();
+      if (blockError) throw blockError;
+      if (!blocked) return res.status(409).json({ error: 'Participant state changed. Refresh and try again.' });
+    }
+    try {
+      await removeRoomParticipant(stream.room_name, userId);
+    } catch (mediaError) {
+      if (mediaError.status !== 404) {
+        await writeAuditEvent(req, { action: 'platform.live.participant.remove.completed', targetType: 'live_stream_participant',
+          targetId: participant.id, reason, outcome: 'failure', metadata: { streamId, userId, databaseBlocked: true, mediaDisconnected: false } });
+        return res.status(503).json({ removed: false, blocked: true, disconnected: false,
+          error: 'Participant access was blocked, but the media disconnect could not be confirmed. Retry the removal.' });
+      }
+    }
+    const now = new Date().toISOString();
+    const { error: inviteError } = await supabaseAdmin.from('live_stream_invites')
+      .update({ status: 'revoked', updated_at: now })
+      .eq('stream_id', streamId).eq('user_id', userId).eq('invitation_type', 'guest');
+    if (inviteError) throw inviteError;
+    await writeAuditEvent(req, { action: 'platform.live.participant.removed', targetType: 'live_stream_participant',
+      targetId: participant.id, reason, metadata: { streamId, userId, role: participant.role, mediaDisconnected: true } });
+    let notification = { acceptedByExpo: 0, failed: 0, noTokens: true };
+    try {
+      const push = await sendPushToUser(userId, { title: 'Removed from LIVE',
+        body: 'A ZannyChat safety moderator removed you from this LIVE stream.',
+        data: { type: 'live_participant_removed', streamId, moderator: true } });
+      notification = { acceptedByExpo: Number(push?.sent) || 0, failed: Number(push?.failed) || 0, noTokens: Boolean(push?.noTokens) };
+    } catch (pushError) {
+      console.warn('[platform-admin] LIVE participant notification failed:', pushError?.message || pushError);
+    }
+    return res.json({ removed: true, blocked: true, disconnected: true, notification });
+  } catch (error) {
+    console.error('[platform-admin] LIVE participant removal failed:', error?.message || error);
+    return res.status(503).json({ error: 'Could not complete LIVE participant removal' });
+  }
+});
+
+router.post('/live/rooms/:streamId/participants/:userId/restore', requirePlatformPermission('live.participants.moderate'), async (req, res) => {
+  const streamId = String(req.params.streamId || '');
+  const userId = String(req.params.userId || '');
+  const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
+  if (!UUID.test(streamId) || !UUID.test(userId) || reason.length < 5 || reason.length > 500) {
+    return res.status(400).json({ error: 'Provide a valid LIVE participant and a reason of 5–500 characters.' });
+  }
+  try {
+    const { data: stream, error: streamError } = await supabaseAdmin.from('live_streams')
+      .select('id,status').eq('id', streamId).maybeSingle();
+    if (streamError) throw streamError;
+    if (!stream || stream.status !== 'live') return res.status(404).json({ error: 'LIVE room is not active' });
+    const { data: participant, error: participantError } = await supabaseAdmin.from('live_stream_participants')
+      .select('id,role,status').eq('stream_id', streamId).eq('user_id', userId).maybeSingle();
+    if (participantError) throw participantError;
+    if (!participant || participant.status !== 'blocked') return res.status(404).json({ error: 'Blocked LIVE participant not found' });
+    if (participant.role !== 'viewer') return res.status(409).json({ error: 'A removed guest must receive a new creator invitation before returning to the stage.' });
+    await writeAuditEvent(req, { action: 'platform.live.participant.restore.requested', targetType: 'live_stream_participant',
+      targetId: participant.id, reason, outcome: 'success', metadata: { streamId, userId, role: participant.role, stage: 'requested' } });
+    const now = new Date().toISOString();
+    const { data: restored, error: restoreError } = await supabaseAdmin.from('live_stream_participants')
+      .update({ status: 'left', left_at: now, last_seen_at: now })
+      .eq('id', participant.id).eq('status', 'blocked').select('id').maybeSingle();
+    if (restoreError) throw restoreError;
+    if (!restored) return res.status(409).json({ error: 'Participant state changed. Refresh and try again.' });
+    await writeAuditEvent(req, { action: 'platform.live.participant.restored', targetType: 'live_stream_participant',
+      targetId: participant.id, reason, metadata: { streamId, userId, role: participant.role } });
+    return res.json({ restored: true, canRequestToRejoin: true });
+  } catch (error) {
+    console.error('[platform-admin] LIVE participant restore failed:', error?.message || error);
+    return res.status(503).json({ error: 'Could not restore LIVE participant access' });
+  }
+});
 
 router.get('/live/reports', requirePlatformPermission('live.reports.read'), async (req, res) => {
   const status = typeof req.query.status === 'string' ? req.query.status : '';

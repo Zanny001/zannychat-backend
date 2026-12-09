@@ -190,3 +190,26 @@ test('public support replies send a generic push while internal notes never noti
   assert.match(route, /notification = \{ acceptedByExpo: 0, failed: 0, noTokens: true, skipped: internalNote \}/);
   assert.doesNotMatch(route, /body: body\.slice|body: body,/);
 });
+
+test('LIVE participant moderation is permission-gated, reason-required, audited and media-aware', () => {
+  assert.match(route, /router\.get\('\/live\/rooms\/:streamId\/participants', requirePlatformPermission\('live\.reports\.read'\)/);
+  assert.match(route, /router\.post\('\/live\/rooms\/:streamId\/participants\/:userId\/remove', requirePlatformPermission\('live\.participants\.moderate'\)/);
+  assert.match(route, /router\.post\('\/live\/rooms\/:streamId\/participants\/:userId\/restore', requirePlatformPermission\('live\.participants\.moderate'\)/);
+  assert.match(route, /removeRoomParticipant\(stream\.room_name, userId\)/);
+  assert.match(route, /platform\.live\.participant\.remove\.requested/);
+  assert.match(route, /platform\.live\.participant\.removed/);
+  assert.match(route, /mediaDisconnected: false/);
+  assert.match(route, /role !== 'viewer'/);
+  assert.match(route, /canRequestToRejoin: true/);
+  assert.match(route, /sendPushToUser/);
+  assert.match(route, /reason.length < 5/);
+  const migration = fs.readFileSync(require.resolve('../supabase/migrations/20261209170100_live_participant_admin_moderation.sql'), 'utf8');
+  assert.match(migration, /live\.participants\.moderate/);
+  assert.match(migration, /trust_safety/);
+});
+
+test('LIVE moderation uses only supported immutable audit outcome values', () => {
+  assert.doesNotMatch(route, /outcome: 'attempted'|outcome: 'partial'/);
+  assert.match(route, /outcome: 'success'.*stage: 'requested'/);
+  assert.match(route, /outcome: 'failure'.*mediaDisconnected: false/);
+});
