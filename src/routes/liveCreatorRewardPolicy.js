@@ -35,6 +35,7 @@ function requireRewardPolicyPermission(permission) {
 }
 
 router.get('/access', async (req, res) => {
+  if (!supabaseAdmin) return res.status(503).json({ error: 'Finance permission service is unavailable' });
   try {
     const isAdmin = await hasRewardPolicyPermission(req.user?.id, 'finance.economy.read');
     return res.json({ isAdmin });
