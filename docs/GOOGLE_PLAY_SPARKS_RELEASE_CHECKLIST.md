@@ -21,6 +21,11 @@ The Render blueprint declares these values as secrets or safe disabled defaults.
 It does not create Google credentials, grant Play Console access, create products,
 or enable billing.
 
+RTDN notification authentication is independent of the new-purchase checkout flag.
+After the server credentials and Pub/Sub OIDC settings are configured, you can
+send and verify test notifications while `LIVE_GOOGLE_PLAY_BILLING_ENABLED`
+remains `false`; enabling new purchases remains a separate release gate.
+
 ## Google Play Console and Google Cloud
 
 1. Confirm the Android app is registered in Play Console with package name
