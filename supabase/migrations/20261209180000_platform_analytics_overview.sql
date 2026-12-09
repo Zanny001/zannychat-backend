@@ -16,7 +16,7 @@ with bounds as (
 daily as (
   select
     series.day,
-    (select count(*) from auth.users u
+    (select count(*) from public.profiles u
       where u.created_at >= series.day and u.created_at < series.day + interval '1 day')::bigint as new_users,
     (select count(*) from public.messages m
       where m.created_at >= series.day and m.created_at < series.day + interval '1 day'
@@ -37,8 +37,8 @@ select jsonb_build_object(
   'window_start', b.window_start,
   'generated_at', now(),
   'users', jsonb_build_object(
-    'registered_total', (select count(*) from auth.users),
-    'new_in_window', (select count(*) from auth.users u where u.created_at >= b.window_start),
+    'registered_total', (select count(*) from public.profiles),
+    'new_in_window', (select count(*) from public.profiles u where u.created_at >= b.window_start),
     'active_in_window', (select count(distinct p.user_id) from public.user_presence_sessions p where p.last_active_at >= b.window_start),
     'online_now', (select count(distinct p.user_id) from public.user_presence_sessions p where p.is_active = true and p.last_active_at >= now() - interval '5 minutes')
   ),
