@@ -929,6 +929,18 @@ router.post('/live/rooms/:streamId/terminate', requirePlatformPermission('live.r
     });
     return res.json({ ended: true, alreadyEnded: !endedNow, replayStopped, roomDeleted, cleanupPending: false });
   } catch (error) {
+    try {
+      await writeAuditEvent(req, {
+        action: 'platform.live.room.termination.failed',
+        targetType: 'live_room',
+        targetId: UUID.test(streamId) ? streamId : null,
+        reason,
+        outcome: 'failure',
+        metadata: { stage: 'request_or_cleanup' },
+      });
+    } catch (auditError) {
+      console.error('[platform-admin] LIVE termination failure audit could not be persisted:', auditError?.message || auditError);
+    }
     console.error('[platform-admin] LIVE room termination failed:', error?.message || error);
     return res.status(503).json({ error: 'LIVE room termination is temporarily unavailable. Retry after checking the room state.' });
   }
