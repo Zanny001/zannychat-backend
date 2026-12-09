@@ -48,6 +48,11 @@ test('LIVE economy reconciliation API is authenticated, allowlisted, rate-limite
   assert.match(route, /status\(403\)/);
   assert.match(route, /supabaseAdmin\.rpc\('reconcile_live_economy'\)/);
   assert.match(route, /reconciliation: data/);
+  assert.match(route, /runtimeConfiguration/);
+  for (const field of ['paystackSecretConfigured', 'paystackWebhookSecretConfigured', 'purchasesEnabled', 'riskWebhooksReady', 'googlePlayBillingEnabled', 'payoutsEnabled']) {
+    assert.match(route, new RegExp(field));
+  }
+  assert.doesNotMatch(route, /PAYSTACK_SECRET_KEY:\\s*process\\.env/);
   assert.match(index, /app\.use\(['"]\/live\/admin\/economy-reconciliation['"], liveEconomyReconciliationRouter\)/);
 });
 
