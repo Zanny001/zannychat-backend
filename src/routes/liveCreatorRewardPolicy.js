@@ -35,7 +35,11 @@ router.get('/rules', requireRewardPolicyAdmin, async (_req, res) => {
       .select('id,currency,creator_share_bps,clearance_hours,minimum_withdrawal_minor,is_active,created_by,created_at')
       .order('created_at', { ascending: false }).limit(50);
     if (error) throw error;
-    return res.json({ rules: data || [] });
+    return res.json({
+      rules: data || [],
+      activationReady: process.env.LIVE_CREATOR_REVENUE_SETTLEMENT_READY === 'true',
+      activationBlockReason: process.env.LIVE_CREATOR_REVENUE_SETTLEMENT_READY === 'true' ? null : 'Activation is blocked until provider settlement deductions, applicable tax treatment, and refund/chargeback reconciliation are verified end to end.',
+    });
   } catch (error) {
     console.error('[live-reward-policy] rule list failed:', error?.message || error);
     return res.status(503).json({ error: 'Creator reward policies are temporarily unavailable' });
@@ -126,6 +130,12 @@ router.post('/rules/:ruleId/activate', requireRewardPolicyAdmin, async (req, res
   if (!validUuid(req.params.ruleId)) return res.status(400).json({ error: 'Invalid reward rule id' });
   if (req.body?.confirmation !== 'ACTIVATE_CREATOR_REWARD_RULE') {
     return res.status(400).json({ error: 'Explicit reward policy activation confirmation is required' });
+  }
+  if (process.env.LIVE_CREATOR_REVENUE_SETTLEMENT_READY !== 'true') {
+    return res.status(409).json({
+      error: 'Creator reward policy activation is blocked until provider settlement deductions, applicable tax treatment, and refund/chargeback reconciliation are verified end to end.',
+      activationReady: false,
+    });
   }
   try {
     const { data, error } = await supabaseAdmin.rpc('activate_live_creator_reward_rule', {
