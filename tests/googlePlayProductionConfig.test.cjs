@@ -39,6 +39,15 @@ test('release checklist keeps product IDs and prices grounded in Play Console an
   assert.match(checklist, /Pending or declined payment does not credit Sparks/);
 });
 
+test('RTDN checklist documents the exact backend endpoint and separates Pub/Sub identity from Play API credentials', () => {
+  const endpoint = 'https://zannychat-backend-1.onrender.com/webhooks/google-play/';
+  assert.ok(checklist.includes(endpoint));
+  assert.ok(checklist.includes('OIDC audience: use that same exact endpoint string'));
+  assert.ok(checklist.includes('GOOGLE_PLAY_PUBSUB_SERVICE_ACCOUNT_EMAIL'));
+  assert.ok(checklist.includes('distinct from the Play Developer API service account'));
+  assert.ok(checklist.includes('roles/iam.serviceAccountTokenCreator'));
+});
+
 test('Paystack LIVE checkout and risk webhooks remain disabled until separately configured', () => {
   for (const key of ['PAYSTACK_SECRET_KEY', 'PAYSTACK_WEBHOOK_SECRET', 'PAYSTACK_WEBHOOK_SECRET_PREVIOUS']) {
     assert.match(envExample, new RegExp('^' + key + '=', 'm'));
