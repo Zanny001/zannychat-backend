@@ -143,5 +143,5 @@ test('premium support migration is one complete transaction with three closed st
   assert.equal((migration.match(/commit;/gi) || []).length, 1);
   assert.equal((migration.match(/create policy /gi) || []).length, 3);
   assert.equal((migration.match(/drop function if exists public\.list_my_support_messages/gi) || []).length, 1);
-  assert.match(migration, /and name ~ '\^\[0-9a-f-\]\{36\}\/\[0-9a-f-\]\{36\}\/\[0-9a-f-\]\{36\}_\[A-Za-z0-9._-\]\{1,120\}\$'\n\);/);
+  assert.ok(migration.includes("and name ~ '^[0-9a-f-]{36}/[0-9a-f-]{36}/[0-9a-f-]{36}_[A-Za-z0-9._-]{1,120}$'\\n);"));
 });
