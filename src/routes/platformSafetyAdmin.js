@@ -2,7 +2,7 @@ const express = require('express');
 const { requireAdminSession } = require('../middleware/requireAdminSession');
 const { makeLimiter } = require('../middleware/rateLimit');
 const { supabaseAdmin } = require('../config/supabaseAdmin');
-const { requirePlatformAdmin, platformAdminIds } = require('./platformAdmin');
+const { requirePlatformPermission } = require('./platformAdmin');
 
 const router = express.Router();
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
