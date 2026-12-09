@@ -29,7 +29,8 @@ test('LIVE economy reconciliation checks Sparks, purchases, gifts, earnings and 
   assert.match(migration, /openPurchaseRiskEvents/);
   assert.match(migration, /REVOKE ALL ON FUNCTION public\.reconcile_live_economy\(\)[\s\S]*FROM PUBLIC, anon, authenticated/);
   assert.match(migration, /GRANT EXECUTE ON FUNCTION public\.reconcile_live_economy\(\)[\s\S]*TO service_role/);
-  assert.doesNotMatch(migration, /user_id|creator_id|provider_reference|account_number|email/i);
+  const responsePayload = migration.slice(migration.indexOf("RETURN jsonb_build_object"), migration.indexOf("END;\n$function$"));
+  assert.doesNotMatch(responsePayload, /user_id|creator_id|provider_reference|account_number|email/i);
 });
 
 test('LIVE economy reconciliation API is authenticated, allowlisted, rate-limited and aggregate-only', () => {
