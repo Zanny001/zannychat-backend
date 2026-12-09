@@ -68,3 +68,12 @@ test('LIVE room operations endpoint is audited and excludes internal room creden
   assert.match(route, /status && !\['live', 'ended'\]\.includes\(status\)/);
   assert.doesNotMatch(route, /room_name|livekit_token|description|participant_identity/);
 });
+
+test('calls operations endpoint is permission-scoped, audited and privacy-minimized', () => {
+  assert.match(route, /router\.get\('\/calls', requirePlatformPermission\('calls\.read'\)/);
+  assert.match(route, /list_admin_call_operations/);
+  assert.match(route, /platform\.calls\.search/);
+  assert.match(route, /kind && !\['direct', 'group'\]\.includes\(kind\)/);
+  assert.match(route, /queryLength: query\.length/);
+  assert.doesNotMatch(route, /recording_url|media_token|signal_payload|message_body|room_name/);
+});
