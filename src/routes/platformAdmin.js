@@ -370,18 +370,19 @@ router.patch('/support/cases/:caseId', requirePlatformPermission('support.manage
   const caseId = String(req.params.caseId || '');
   const status = req.body?.status === undefined ? null : req.body.status;
   const priority = req.body?.priority === undefined ? null : req.body.priority;
-  const assignedStaffId = req.body?.assignedStaffId === undefined ? null : req.body.assignedStaffId;
+  const hasAssigneeChange = Object.prototype.hasOwnProperty.call(req.body || {}, 'assignedStaffId');
+  const assignedStaffId = hasAssigneeChange ? req.body.assignedStaffId : null;
   const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
   if (!UUID.test(caseId) || (status !== null && !['open','in_progress','waiting_on_user','resolved','closed'].includes(status))
       || (priority !== null && !['low','normal','high','urgent'].includes(priority))
-      || (assignedStaffId !== null && !UUID.test(String(assignedStaffId)))
-      || reason.length < 5 || reason.length > 500 || (status === null && priority === null && assignedStaffId === null)) {
+      || (hasAssigneeChange && assignedStaffId !== null && !UUID.test(String(assignedStaffId)))
+      || reason.length < 5 || reason.length > 500 || (status === null && priority === null && !hasAssigneeChange)) {
     return res.status(400).json({ error: 'Provide a valid status, priority or assignee and a reason of at least 5 characters.' });
   }
   try {
     const { data, error } = await supabaseAdmin.rpc('update_admin_support_case', {
       p_case_id: caseId, p_actor_id: req.user.id, p_status: status, p_priority: priority,
-      p_assigned_staff_id: assignedStaffId, p_reason: reason,
+      p_assigned_staff_id: assignedStaffId, p_reason: reason, p_clear_assignee: hasAssigneeChange && assignedStaffId === null,
     });
     if (error) throw error;
     if (data !== true) return res.status(404).json({ error: 'Support case not found' });
