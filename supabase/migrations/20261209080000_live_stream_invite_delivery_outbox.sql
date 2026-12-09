@@ -163,6 +163,15 @@ BEGIN
         WHERE (b.blocker_id = s.creator_id AND b.blocked_id = d.invited_user_id)
            OR (b.blocker_id = d.invited_user_id AND b.blocked_id = s.creator_id)
       )
+      AND NOT (
+        d.notification_type IN ('guest_invitation','guest_decision')
+        AND d.notification_data->>'status' IS DISTINCT FROM 'declined'
+        AND EXISTS (
+          SELECT 1 FROM public.live_stream_participants p
+          WHERE p.stream_id = d.stream_id AND p.user_id = d.invited_user_id
+            AND p.role = 'guest' AND p.status = 'joined'
+        )
+      )
       AND (
         d.status IN ('pending','failed')
         OR (d.status = 'sending' AND d.claimed_at < now() - interval '10 minutes')
