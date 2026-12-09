@@ -28,6 +28,16 @@ services:
         sync: false
       - key: TURN_CREDENTIAL_TTL_SECONDS
         value: '3600'
+      - key: PAYSTACK_SECRET_KEY
+        sync: false
+      - key: PAYSTACK_WEBHOOK_SECRET
+        sync: false
+      - key: PAYSTACK_WEBHOOK_SECRET_PREVIOUS
+        sync: false
+      - key: LIVE_PURCHASES_ENABLED
+        value: 'false'
+      - key: LIVE_PURCHASES_RISK_WEBHOOKS_READY
+        value: 'false'
       - key: LIVE_GOOGLE_PLAY_BILLING_ENABLED
         value: 'false'
       - key: GOOGLE_PLAY_PACKAGE_NAME
