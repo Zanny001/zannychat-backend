@@ -112,7 +112,7 @@ test('support attachments are private, case-scoped, MIME-restricted and signed o
   assert.match(migration, /p_attachments jsonb default '\[\]'/);
   assert.match(migration, /jsonb_array_length\(p_attachments\)>5/);
   assert.match(migration, /v_size > 10485760/);
-  assert.match(migration, /v_mime is null[\\s\\S]*?v_mime not in/);
+  assert.match(migration, /v_mime is null[\s\S]*?v_mime not in/);
   assert.match(customerRoute, /validateSupportAttachments\(attachments, caseId, req\.user\.id\)/);
   assert.match(customerRoute, /p_attachments: attachments/);
   assert.match(customerRoute, /createSignedUrl\(path, 600\)/);
