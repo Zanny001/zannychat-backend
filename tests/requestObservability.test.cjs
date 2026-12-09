@@ -23,6 +23,7 @@ test('emits a server-generated request id and structured route-level timing with
     requestObservability(req, res, () => { continued = true; });
     assert.equal(continued, true);
     assert.match(headers['X-Request-Id'], /^[0-9a-f-]{36}$/i);
+    assert.equal(req.requestId, headers['X-Request-Id']);
     res.emit('finish');
   } finally {
     console.log = previousLog;
