@@ -429,6 +429,21 @@ router.post('/support/cases/:caseId/messages', requirePlatformPermission('suppor
   }
 });
 
+router.get('/calls/quality-metrics', requirePlatformPermission('calls.read'), async (req, res) => {
+  const days = Number(req.query.days || 7);
+  if (![1,7,30].includes(days)) return res.status(400).json({ error: 'Choose a 1, 7 or 30 day reporting window.' });
+  try {
+    const { data, error } = await supabaseAdmin.rpc('list_admin_call_quality_metrics', { p_days: days });
+    if (error) throw error;
+    await writeAuditEvent(req, { action: 'platform.calls.quality_metrics.read', targetType: 'call_quality_metrics',
+      metadata: { days, returned: Boolean(data?.[0]), transport: 'webrtc' } });
+    return res.json({ metrics: data?.[0] || null, days, transport: 'webrtc', observedAt: new Date().toISOString() });
+  } catch (error) {
+    console.error('[platform-admin] call quality metrics failed:', error?.message || error);
+    return res.status(503).json({ error: 'Call quality metrics are temporarily unavailable' });
+  }
+});
+
 router.get('/calls/diagnostics', requirePlatformPermission('calls.read'), async (req, res) => {
   const days = Number(req.query.days || 7);
   const limit = Number(req.query.limit || 25);
