@@ -77,3 +77,12 @@ test('calls operations endpoint is permission-scoped, audited and privacy-minimi
   assert.match(route, /queryLength: query\.length/);
   assert.doesNotMatch(route, /recording_url|media_token|signal_payload|message_body|room_name/);
 });
+
+test('user detail endpoint is permission-scoped, audited and exposes only bounded account aggregates', () => {
+  assert.match(route, /router\.get\('\/users\/:userId', requirePlatformPermission\('people\.read'\)/);
+  assert.match(route, /get_admin_user_detail/);
+  assert.match(route, /platform\.people\.detail\.read/);
+  assert.match(route, /Invalid user identifier/);
+  assert.match(route, /User not found/);
+  assert.doesNotMatch(route, /message_body|email_address|phone_number|password_hash|auth_token/);
+});
