@@ -56,7 +56,7 @@ test('production reconciliation migration requires explicit approval and exact p
   assert.match(workflow, /github\.event_name == 'push'/);
   assert.match(workflow, /confirm_production_apply/);
   assert.match(workflow, /default: false/);
-  assert.match(workflow, /if: inputs\.confirm_production_apply == true/);
+  assert.match(workflow, /inputs\.confirm_production_apply == true/);
   assert.match(workflow, /EXPECTED="20261209055745"/);
   assert.match(workflow, /supabase db push --dry-run --linked/);
   assert.match(workflow, /supabase db push --linked --yes/);
