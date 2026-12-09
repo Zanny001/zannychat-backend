@@ -207,3 +207,9 @@ test('LIVE participant moderation is permission-gated, reason-required, audited 
   assert.match(migration, /live\.participants\.moderate/);
   assert.match(migration, /trust_safety/);
 });
+
+test('LIVE moderation uses only supported immutable audit outcome values', () => {
+  assert.doesNotMatch(route, /outcome: 'attempted'|outcome: 'partial'/);
+  assert.match(route, /outcome: 'success'.*stage: 'requested'/);
+  assert.match(route, /outcome: 'failure'.*mediaDisconnected: false/);
+});
