@@ -1,0 +1,42 @@
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const root = path.join(__dirname, '..');
+const migration = fs.readFileSync(path.join(root, 'supabase/migrations/20261209010000_live_economy_reconciliation.sql'), 'utf8');
+const route = fs.readFileSync(path.join(root, 'src/routes/liveEconomyReconciliation.js'), 'utf8');
+const index = fs.readFileSync(path.join(root, 'src/index.js'), 'utf8');
+
+test('LIVE economy reconciliation checks Sparks, purchases, gifts, earnings and payouts without exposing identities', () => {
+  assert.match(migration, /CREATE OR REPLACE FUNCTION public\.reconcile_live_economy\(\)/);
+  for (const check of [
+    'walletLotBalanceMismatches',
+    'paidPurchaseMissingLot',
+    'paidPurchaseMissingGrant',
+    'purchaseLotMismatches',
+    'giftAmountMismatches',
+    'giftMissingSpendLedger',
+    'spendLedgerMissingGift',
+    'purchasedSpendAllocationMismatches',
+    'earningMissingGift',
+    'earningValueMismatches',
+    'processingPayoutMissingTransferCode',
+    'paidPayoutMissingTransferCode',
+    'payoutBeneficiaryMismatches',
+  ]) assert.ok(migration.includes(check), 'missing reconciliation check: ' + check);
+  assert.match(migration, /healthy', v_issue_count = 0/);
+  assert.match(migration, /openPurchaseRiskEvents/);
+  assert.match(migration, /REVOKE ALL ON FUNCTION public\.reconcile_live_economy\(\)[\s\S]*FROM PUBLIC, anon, authenticated/);
+  assert.match(migration, /GRANT EXECUTE ON FUNCTION public\.reconcile_live_economy\(\)[\s\S]*TO service_role/);
+  assert.doesNotMatch(migration, /user_id|creator_id|provider_reference|account_number|email/i);
+});
+
+test('LIVE economy reconciliation API is authenticated, allowlisted, rate-limited and aggregate-only', () => {
+  assert.match(route, /router\.use\(requireAuth, makeLimiter/);
+  assert.match(route, /LIVE_ECONOMY_ADMIN_USER_IDS/);
+  assert.match(route, /status\(403\)/);
+  assert.match(route, /supabaseAdmin\.rpc\('reconcile_live_economy'\)/);
+  assert.match(route, /reconciliation: data/);
+  assert.match(index, /app\.use\(['"]\/live\/admin\/economy-reconciliation['"], liveEconomyReconciliationRouter\)/);
+});
