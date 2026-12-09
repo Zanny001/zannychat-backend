@@ -196,16 +196,18 @@ router.get('/support/cases/:caseId', requirePlatformPermission('support.read'), 
   const caseId = String(req.params.caseId || '');
   if (!UUID.test(caseId)) return res.status(400).json({ error: 'Invalid support case identifier' });
   try {
-    const [{ data: cases, error: caseError }, { data: messages, error: messageError }] = await Promise.all([
+    const [{ data: cases, error: caseError }, { data: messages, error: messageError }, { data: events, error: eventError }] = await Promise.all([
       supabaseAdmin.rpc('get_admin_support_case', { p_case_id: caseId }),
       supabaseAdmin.rpc('list_admin_support_messages', { p_case_id: caseId }),
+      supabaseAdmin.rpc('list_admin_support_events', { p_case_id: caseId }),
     ]);
     if (caseError) throw caseError;
     if (messageError) throw messageError;
+    if (eventError) throw eventError;
     if (!cases?.[0]) return res.status(404).json({ error: 'Support case not found' });
     await writeAuditEvent(req, { action: 'platform.support.case.read', targetType: 'support_case', targetId: caseId,
-      metadata: { messageCount: (messages || []).length } });
-    return res.json({ case: cases[0], messages: messages || [], observedAt: new Date().toISOString() });
+      metadata: { messageCount: (messages || []).length, eventCount: (events || []).length } });
+    return res.json({ case: cases[0], messages: messages || [], events: events || [], observedAt: new Date().toISOString() });
   } catch (error) {
     console.error('[platform-admin] support case detail failed:', error?.message || error);
     return res.status(503).json({ error: 'Support case detail is temporarily unavailable' });
