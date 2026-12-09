@@ -15,6 +15,26 @@ function platformAdminIds() {
     .split(',').map((value) => value.trim().toLowerCase()).filter((value) => UUID.test(value)));
 }
 
+async function signAdminSupportAttachments(messages, caseId) {
+  return Promise.all((messages || []).map(async (message) => {
+    const attachments = Array.isArray(message.attachments) ? message.attachments : [];
+    const signed = await Promise.all(attachments.map(async (item) => {
+      const path = typeof item?.path === 'string' ? item.path : '';
+      const [casePath, ownerId, fileName] = path.split('/');
+      if (casePath !== caseId || !UUID.test(ownerId || '') || !/^[0-9a-f-]{36}_[A-Za-z0-9._-]{1,120}$/.test(fileName || '')) {
+        return { ...item, signedUrl: null };
+      }
+      try {
+        const { data, error } = await supabaseAdmin.storage.from('support-attachments').createSignedUrl(path, 600);
+        return { ...item, signedUrl: error ? null : data?.signedUrl || null };
+      } catch (_) {
+        return { ...item, signedUrl: null };
+      }
+    }));
+    return { ...message, attachments: signed };
+  }));
+}
+
 async function writeAuditEvent(req, event) {
   if (!supabaseAdmin) throw new Error('Admin audit storage is unavailable');
   const { error } = await supabaseAdmin.rpc('record_admin_audit_event', {
@@ -359,7 +379,7 @@ router.get('/support/cases/:caseId', requirePlatformPermission('support.read'), 
     if (!cases?.[0]) return res.status(404).json({ error: 'Support case not found' });
     await writeAuditEvent(req, { action: 'platform.support.case.read', targetType: 'support_case', targetId: caseId,
       metadata: { messageCount: (messages || []).length, eventCount: (events || []).length } });
-    return res.json({ case: cases[0], messages: messages || [], events: events || [], observedAt: new Date().toISOString() });
+    return res.json({ case: cases[0], messages: await signAdminSupportAttachments(messages || [], caseId), events: events || [], observedAt: new Date().toISOString() });
   } catch (error) {
     console.error('[platform-admin] support case detail failed:', error?.message || error);
     return res.status(503).json({ error: 'Support case detail is temporarily unavailable' });

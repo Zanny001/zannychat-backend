@@ -72,3 +72,67 @@ test('support records are private, RLS-enabled and service-role-only', () => {
   }
   assert.match(retentionMigration, /on delete set null/);
 });
+
+
+test('support intake creates an explicitly automated acknowledgement without claiming human review', () => {
+  const migration = read('supabase/migrations/20261209230000_support_auto_ack_and_case_archive.sql');
+  assert.match(migration, /author_type in \('user','staff','system'\)/);
+  assert.match(migration, /'system',null,v_ack,false/);
+  assert.match(migration, /Automated acknowledgement/);
+  assert.match(migration, /has not reviewed it yet/);
+  assert.match(migration, /case.auto_acknowledged/);
+  assert.doesNotMatch(migration, /set first_staff_response_at\s*=/);
+});
+
+test('customer support archive and hide states are per-user and preserve original support records', () => {
+  const migration = read('supabase/migrations/20261209230000_support_auto_ack_and_case_archive.sql');
+  const customerRoute = read('src/routes/support.js');
+  assert.match(migration, /platform_support_case_user_state/);
+  assert.match(migration, /primary key \(case_id,user_id\)/);
+  assert.match(migration, /s\.hidden_at is null/);
+  assert.match(migration, /set_my_support_case_state/);
+  assert.match(migration, /Only resolved or closed support requests can be archived or removed/);
+  assert.match(migration, /case\.user_/);
+  assert.match(customerRoute, /list_my_support_cases_v2/);
+  assert.match(customerRoute, /p_archived: archived/);
+  assert.match(customerRoute, /router\.patch\('\/cases\/:caseId\/state'/);
+  assert.match(customerRoute, /p_user_id: req\.user\.id, p_case_id: caseId, p_action: action/);
+  assert.doesNotMatch(migration, /delete from private\.platform_support_cases/i);
+});
+
+
+test('support attachments are private, case-scoped, MIME-restricted and signed only after ownership checks', () => {
+  const migration = read('supabase/migrations/20261209230000_support_auto_ack_and_case_archive.sql');
+  assert.match(migration, /support-attachments','support-attachments',false,10485760/);
+  assert.match(migration, /public\.can_access_support_attachment/);
+  assert.match(migration, /revoke all on function public\.can_access_support_attachment\(uuid\) from public,anon,authenticated/);
+  assert.match(migration, /grant execute on function public\.can_access_support_attachment\(uuid\) to authenticated/);
+  assert.match(migration, /Support case owners can upload support attachments/);
+  assert.match(migration, /Support case owners can read support attachments/);
+  assert.match(migration, /p_attachments jsonb default '\[\]'/);
+  assert.match(migration, /jsonb_array_length\(p_attachments\)>5/);
+  assert.match(migration, /v_size > 10485760/);
+  assert.match(migration, /v_mime is null or v_mime not in/);
+  assert.match(customerRoute, /validateSupportAttachments\(attachments, caseId, req\.user\.id\)/);
+  assert.match(customerRoute, /p_attachments: attachments/);
+  assert.match(customerRoute, /createSignedUrl\(path, 600\)/);
+  assert.match(adminRoute, /signAdminSupportAttachments/);
+});
+
+
+test('support attachment storage permits only owner-scoped upload, read and cleanup', () => {
+  const migration = read('supabase/migrations/20261209230000_support_auto_ack_and_case_archive.sql');
+  assert.match(migration, /Support case owners can upload support attachments/);
+  assert.match(migration, /Support case owners can read support attachments/);
+  assert.match(migration, /Support case owners can delete support attachments/);
+  assert.match(migration, /bucket_id='support-attachments'/);
+  assert.match(migration, /grant execute on function public\.can_access_support_attachment\(uuid\) to authenticated/);
+  assert.match(migration, /revoke all on function public\.can_access_support_attachment\(uuid\) from public,anon,authenticated/);
+});
+
+test('staff attachment links validate case and owner path segments before signing', () => {
+  assert.match(adminRoute, /const \[casePath, ownerId, fileName\] = path\.split\('\/'\)/);
+  assert.match(adminRoute, /casePath !== caseId/);
+  assert.match(adminRoute, /createSignedUrl\(path, 600\)/);
+  assert.match(customerRoute, /path\.startsWith\(caseId \+ '\/' \+ userId \+ '\/'\)/);
+});
