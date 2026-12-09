@@ -153,7 +153,7 @@ router.post('/live/rooms/:streamId/participants/:userId/remove', requirePlatform
       return res.status(404).json({ error: 'Joined or previously blocked participant not found' });
     }
     await writeAuditEvent(req, { action: 'platform.live.participant.remove.requested', targetType: 'live_stream_participant',
-      targetId: participant.id, reason, outcome: 'attempted', metadata: { streamId, userId, role: participant.role } });
+      targetId: participant.id, reason, outcome: 'success', metadata: { streamId, userId, role: participant.role, stage: 'requested' } });
     if (participant.status === 'joined') {
       const now = new Date().toISOString();
       const { data: blocked, error: blockError } = await supabaseAdmin.from('live_stream_participants')
@@ -167,7 +167,7 @@ router.post('/live/rooms/:streamId/participants/:userId/remove', requirePlatform
     } catch (mediaError) {
       if (mediaError.status !== 404) {
         await writeAuditEvent(req, { action: 'platform.live.participant.remove.completed', targetType: 'live_stream_participant',
-          targetId: participant.id, reason, outcome: 'partial', metadata: { streamId, userId, databaseBlocked: true, mediaDisconnected: false } });
+          targetId: participant.id, reason, outcome: 'failure', metadata: { streamId, userId, databaseBlocked: true, mediaDisconnected: false } });
         return res.status(503).json({ removed: false, blocked: true, disconnected: false,
           error: 'Participant access was blocked, but the media disconnect could not be confirmed. Retry the removal.' });
       }
@@ -213,7 +213,7 @@ router.post('/live/rooms/:streamId/participants/:userId/restore', requirePlatfor
     if (!participant || participant.status !== 'blocked') return res.status(404).json({ error: 'Blocked LIVE participant not found' });
     if (participant.role !== 'viewer') return res.status(409).json({ error: 'A removed guest must receive a new creator invitation before returning to the stage.' });
     await writeAuditEvent(req, { action: 'platform.live.participant.restore.requested', targetType: 'live_stream_participant',
-      targetId: participant.id, reason, outcome: 'attempted', metadata: { streamId, userId, role: participant.role } });
+      targetId: participant.id, reason, outcome: 'success', metadata: { streamId, userId, role: participant.role, stage: 'requested' } });
     const now = new Date().toISOString();
     const { data: restored, error: restoreError } = await supabaseAdmin.from('live_stream_participants')
       .update({ status: 'left', left_at: now, last_seen_at: now })
