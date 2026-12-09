@@ -2,6 +2,7 @@ const express = require('express');
 const { randomUUID } = require('node:crypto');
 const { requireAuth } = require('../middleware/requireAuth');
 const { makeLimiter } = require('../middleware/rateLimit');
+const { supabaseAdmin } = require('../config/supabaseAdmin');
 
 const router = express.Router();
 const ALLOWED_SECTORS = new Set(['app', 'calls', 'live', 'chats', 'messages', 'profile', 'settings', 'media']);
@@ -33,7 +34,7 @@ router.use(requireAuth, makeLimiter({
   error: 'Diagnostic reports are rate-limited. Please wait before retrying.',
 }));
 
-router.post('/client-error', (req, res) => {
+router.post('/client-error', async (req, res) => {
   const body = req.body || {};
   const sector = typeof body.sector === 'string' ? body.sector : '';
   const routeName = typeof body.route === 'string' ? body.route : '';
@@ -57,7 +58,21 @@ router.post('/client-error', (req, res) => {
   };
 
   console.error('[client-diagnostic]', record);
-  return res.status(202).json({ accepted: true, eventId });
+  let persisted = false;
+  if (supabaseAdmin) {
+    try {
+      const { error } = await supabaseAdmin.rpc('record_client_diagnostic_event', {
+        p_event_id: eventId, p_sector: record.sector, p_route_name: record.route,
+        p_platform: record.platform, p_error_name: record.errorName,
+        p_phase: record.phase, p_occurred_at: record.occurredAt,
+      });
+      if (error) throw error;
+      persisted = true;
+    } catch (error) {
+      console.error('[client-diagnostic] persistence failed:', error?.message || error);
+    }
+  }
+  return res.status(202).json({ accepted: true, persisted, eventId });
 });
 
 module.exports = router;

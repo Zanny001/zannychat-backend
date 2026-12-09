@@ -93,3 +93,24 @@ test('admin account detail never exposes the user-authored profiles.status field
   assert.match(migration, /p\.online,p\.created_at/);
   assert.doesNotMatch(migration, /p\.status|status text/);
 });
+
+test('call diagnostics endpoint reads only aggregated allow-listed telemetry and is audited', () => {
+  assert.match(route, /router\.get\('\/calls\/diagnostics', requirePlatformPermission\('calls\.read'\)/);
+  assert.match(route, /list_admin_client_diagnostic_summary/);
+  assert.match(route, /platform\.calls\.diagnostics\.read/);
+  assert.match(route, /\[1, 7, 30\]\.includes\(days\)/);
+  assert.match(route, /p_sector: 'calls'/);
+  assert.doesNotMatch(route, /componentStack|request_url|message_body|user_email/);
+});
+
+test('client diagnostics persistence stores only redacted, allow-listed error metadata without user identity', () => {
+  const source = fs.readFileSync(require.resolve('../src/routes/clientDiagnostics.js'), 'utf8');
+  const migration = fs.readFileSync(require.resolve('../supabase/migrations/20261209165000_platform_client_diagnostic_telemetry.sql'), 'utf8');
+  assert.match(source, /safeDiagnosticText/);
+  assert.match(source, /record_client_diagnostic_event/);
+  assert.match(source, /persisted/);
+  assert.match(migration, /private\.client_diagnostic_events/);
+  assert.match(migration, /received_at < now\(\)-interval '30 days'/);
+  assert.doesNotMatch(migration, /user_id|email|ip_address|component_stack|request_url/);
+  assert.match(migration, /grant execute on function public\.list_admin_client_diagnostic_summary/);
+});
