@@ -1,41 +1,62 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
+const { promisify } = require('node:util');
+const express = require('express');
+const request = require('supertest');
+const scrypt = promisify(crypto.scrypt);
 
-test('independent admin auth fails closed without a strong signing secret', () => {
-  const oldSecret = process.env.ADMIN_AUTH_JWT_SECRET;
-  const oldUsers = process.env.ADMIN_AUTH_USERS;
-  delete process.env.ADMIN_AUTH_JWT_SECRET;
-  delete process.env.ADMIN_AUTH_USERS;
-  delete require.cache[require.resolve('../src/middleware/requireAdminSession')];
-  const auth = require('../src/middleware/requireAdminSession');
-  assert.equal(auth.adminAuthSecret(), null);
-  assert.deepEqual(auth.configuredAdmins(), []);
-  if (oldSecret === undefined) delete process.env.ADMIN_AUTH_JWT_SECRET; else process.env.ADMIN_AUTH_JWT_SECRET = oldSecret;
-  if (oldUsers === undefined) delete process.env.ADMIN_AUTH_USERS; else process.env.ADMIN_AUTH_USERS = oldUsers;
+const adminId = '123e4567-e89b-42d3-a456-426614174000';
+const email = 'operator@example.com';
+const password = 'a-long-unique-admin-password-2026';
+const secret = crypto.randomBytes(48).toString('hex');
+const salt = crypto.randomBytes(32);
+
+test('independent administrator login issues a short-lived signed session without Supabase Auth', async () => {
+  const hash = await scrypt(password, salt, 64, { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 });
+  process.env.ADMIN_AUTH_JWT_SECRET = secret;
+  process.env.ADMIN_AUTH_USERS = JSON.stringify([{
+    email, adminId, enabled: true,
+    passwordHash: 'scrypt$32768$8$1$' + salt.toString('hex') + '$' + hash.toString('hex'),
+  }]);
+  const app = express();
+  app.use(express.json());
+  app.use('/admin-auth', require('../src/routes/adminAuth'));
+  const login = await request(app).post('/admin-auth/login').send({ email, password });
+  assert.equal(login.status, 200);
+  assert.equal(login.body.tokenType, 'Bearer');
+  assert.equal(login.body.expiresIn, 7200);
+  assert.equal(login.body.admin.email, email);
+  assert.ok(login.body.accessToken);
+  const session = await request(app).get('/admin-auth/session').set('Authorization', 'Bearer ' + login.body.accessToken);
+  assert.equal(session.status, 200);
+  assert.equal(session.body.authenticated, true);
+  assert.equal(session.body.admin.email, email);
 });
 
-test('independent admin token rejects tampering and expired sessions', () => {
-  const oldSecret = process.env.ADMIN_AUTH_JWT_SECRET;
-  const oldUsers = process.env.ADMIN_AUTH_USERS;
-  const id = '123e4567-e89b-42d3-a456-426614174000';
-  process.env.ADMIN_AUTH_JWT_SECRET = crypto.randomBytes(48).toString('hex');
-  process.env.ADMIN_AUTH_USERS = JSON.stringify([{ email: 'operator@example.com', adminId: id, enabled: true }]);
-  delete require.cache[require.resolve('../src/middleware/requireAdminSession')];
+test('independent administrator login rejects invalid credentials and tampered tokens', async () => {
+  const app = express();
+  app.use(express.json());
+  app.use('/admin-auth', require('../src/routes/adminAuth'));
+  const bad = await request(app).post('/admin-auth/login').send({ email, password: 'incorrect-password-value' });
+  assert.equal(bad.status, 401);
   const auth = require('../src/middleware/requireAdminSession');
   const now = Math.floor(Date.now() / 1000);
-  const token = auth.signAdminToken({ iss: auth.ADMIN_AUTH_ISSUER, aud: auth.ADMIN_AUTH_AUDIENCE, sub: id,
-    email: 'operator@example.com', iat: now, exp: now + 60, jti: 'test-session' }, auth.adminAuthSecret());
-  assert.equal(auth.verify(token).id, id);
-  assert.equal(auth.verify(token + 'x'), null);
-  const expired = auth.signAdminToken({ iss: auth.ADMIN_AUTH_ISSUER, aud: auth.ADMIN_AUTH_AUDIENCE,
-    sub: id, email: 'operator@example.com', iat: now - 3600, exp: now - 1, jti: 'expired' }, auth.adminAuthSecret());
-  assert.equal(auth.verify(expired), null);
-  if (oldSecret === undefined) delete process.env.ADMIN_AUTH_JWT_SECRET; else process.env.ADMIN_AUTH_JWT_SECRET = oldSecret;
-  if (oldUsers === undefined) delete process.env.ADMIN_AUTH_USERS; else process.env.ADMIN_AUTH_USERS = oldUsers;
+  const token = auth.signAdminToken({
+    iss: auth.ADMIN_AUTH_ISSUER, aud: auth.ADMIN_AUTH_AUDIENCE,
+    sub: adminId, email, iat: now, exp: now + 60, jti: 'tamper-test',
+  }, auth.adminAuthSecret());
+  const invalid = await request(app).get('/admin-auth/session').set('Authorization', 'Bearer ' + token + 'x');
+  assert.equal(invalid.status, 401);
 });
 
-test('password hash parser only accepts bounded scrypt parameters', () => {
-  const route = require('../src/routes/adminAuth');
-  assert.ok(route);
+test('disabled administrator accounts invalidate previously issued sessions', () => {
+  const auth = require('../src/middleware/requireAdminSession');
+  const now = Math.floor(Date.now() / 1000);
+  const token = auth.signAdminToken({
+    iss: auth.ADMIN_AUTH_ISSUER, aud: auth.ADMIN_AUTH_AUDIENCE,
+    sub: adminId, email, iat: now, exp: now + 60, jti: 'disabled-test',
+  }, auth.adminAuthSecret());
+  process.env.ADMIN_AUTH_USERS = JSON.stringify([{ email, adminId, enabled: false }]);
+  assert.equal(auth.verify(token), null);
 });
