@@ -260,6 +260,47 @@ router.get('/users', requirePlatformPermission('people.read'), async (req, res) 
   }
 });
 
+router.get('/staff', requirePlatformPermission('platform.staff.read'), async (req, res) => {
+  const limit = Number(req.query.limit || 50);
+  const offset = Number(req.query.offset || 0);
+  if (!Number.isInteger(limit) || limit < 1 || limit > 100 || !Number.isInteger(offset) || offset < 0 || offset > 10000) {
+    return res.status(400).json({ error: 'Invalid staff pagination.' });
+  }
+  try {
+    const { data, error } = await supabaseAdmin.rpc('list_platform_admin_staff', { p_limit: limit, p_offset: offset });
+    if (error) throw error;
+    await writeAuditEvent(req, {
+      action: 'platform.staff.read', targetType: 'platform_staff_directory',
+      metadata: { returnedCount: (data || []).length, limit, offset },
+    });
+    return res.json({ staff: data || [], pagination: { limit, offset }, observedAt: new Date().toISOString() });
+  } catch (error) {
+    console.error('[platform-admin] staff directory failed:', error?.message || error);
+    return res.status(503).json({ error: 'Platform staff directory is temporarily unavailable' });
+  }
+});
+
+router.put('/staff/:userId', requirePlatformPermission('platform.staff.manage'), async (req, res) => {
+  const { userId } = req.params;
+  const { roleKey, enabled, reason } = req.body || {};
+  const roles = new Set(['super_admin','platform_operator','trust_safety','creator_operations','finance_analyst','payout_reviewer','support_agent','content_moderator','security_admin']);
+  if (!UUID.test(userId) || !roles.has(roleKey) || typeof enabled !== 'boolean'
+      || typeof reason !== 'string' || reason.trim().length < 5 || reason.trim().length > 500) {
+    return res.status(400).json({ error: 'Provide a valid staff role, enabled state and reason.' });
+  }
+  try {
+    const { data, error } = await supabaseAdmin.rpc('upsert_platform_admin_staff', {
+      p_actor_id: req.user.id, p_user_id: userId, p_role_key: roleKey, p_enabled: enabled, p_reason: reason.trim(),
+    });
+    if (error) throw error;
+    return res.json({ staff: data?.[0] || null });
+  } catch (error) {
+    if (error?.code === 'P0001') return res.status(400).json({ error: error.message || 'The staff change is not permitted.' });
+    console.error('[platform-admin] staff update failed:', error?.message || error);
+    return res.status(503).json({ error: 'Platform staff update is temporarily unavailable' });
+  }
+});
+
 router.get('/audit', requirePlatformPermission('platform.audit.read'), async (req, res) => {
   const limit = Number(req.query.limit || 50);
   const offset = Number(req.query.offset || 0);
