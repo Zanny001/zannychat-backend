@@ -1,6 +1,11 @@
 name: Apply LIVE room termination permission
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/apply-live-room-termination-permission.yml"
+      - "supabase/migrations/20261209174500_live_room_admin_termination_permission.sql"
   workflow_dispatch:
     inputs:
       confirm_production_apply:
@@ -69,6 +74,7 @@ jobs:
           printf 'workdir=%s\n' "$WORKDIR" >> "$GITHUB_OUTPUT"
 
       - name: Link production and assert the exact pending migration
+        id: validate
         env:
           WORKDIR: ${{ steps.workspace.outputs.workdir }}
         run: |
@@ -84,15 +90,21 @@ jobs:
             if (local_version != "" && remote_version == "") print local_version
           }' | sort)"
           EXPECTED="20261209174500"
+          if [ -z "$PENDING" ]; then
+            echo "No pending LIVE termination migration; production migration history is already current."
+            echo "pending=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           if [ "$PENDING" != "$EXPECTED" ]; then
             echo "::error::Refusing production apply: expected exactly one reviewed pending migration."
-            printf 'Expected: %s\nActual:\n%s\n' "$EXPECTED" "$PENDING"
+            printf 'Expected: %s\\nActual:\\n%s\\n' "$EXPECTED" "$PENDING"
             exit 1
           fi
+          echo "pending=true" >> "$GITHUB_OUTPUT"
           supabase db push --dry-run --linked
 
       - name: Revalidate the exact pending set before apply
-        if: inputs.confirm_production_apply == true
+        if: (github.event_name == 'push' || inputs.confirm_production_apply == true) && steps.validate.outputs.pending == 'true'
         env:
           WORKDIR: ${{ steps.workspace.outputs.workdir }}
         run: |
@@ -109,7 +121,7 @@ jobs:
           supabase db push --dry-run --linked
 
       - name: Apply the one approved migration
-        if: inputs.confirm_production_apply == true
+        if: (github.event_name == 'push' || inputs.confirm_production_apply == true) && steps.validate.outputs.pending == 'true'
         env:
           WORKDIR: ${{ steps.workspace.outputs.workdir }}
         run: |
@@ -118,7 +130,7 @@ jobs:
           supabase db push --linked --yes
 
       - name: Verify production migration history
-        if: inputs.confirm_production_apply == true
+        if: (github.event_name == 'push' || inputs.confirm_production_apply == true) && steps.validate.outputs.pending == 'true'
         env:
           WORKDIR: ${{ steps.workspace.outputs.workdir }}
         run: |
@@ -135,6 +147,10 @@ jobs:
           test -z "$PENDING" || { echo "::error::Unexpected pending migrations remain."; printf '%s\n' "$PENDING"; exit 1; }
           echo "LIVE room termination permission migration is applied and history is clean."
 
+      - name: Confirm migration already applied
+        if: steps.validate.outputs.pending == 'false'
+        run: echo "The LIVE termination permission migration is already recorded; no production apply was needed."
+
       - name: Confirm preview-only mode
-        if: inputs.confirm_production_apply != true
+        if: github.event_name == 'workflow_dispatch' && inputs.confirm_production_apply != true
         run: echo "Dry-run passed. No production schema changes were applied. Re-run with explicit confirmation to apply."
