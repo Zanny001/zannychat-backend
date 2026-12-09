@@ -13,6 +13,10 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 const CREATE_KEYS = new Set(['title','description','category','visibility','startsAt','durationMinutes','maxAttendees','inviteeIds']);
 const UPDATE_KEYS = new Set(['title','description','category','startsAt','durationMinutes','maxAttendees']);
 
+function inviteOutboxEnabled() {
+  return String(process.env.LIVE_EVENT_INVITE_OUTBOX_ENABLED || '').trim().toLowerCase() === 'true';
+}
+
 function isUuid(value) { return UUID.test(String(value || '')); }
 function parseSchedule(value) {
   if (typeof value !== 'string' || !Number.isFinite(Date.parse(value))) return null;
@@ -178,10 +182,12 @@ router.post('/events', makeLimiter({ windowMs: 60 * 60 * 1000, max: 5, error: 'E
           .eq('id',data.id).eq('creator_id',req.user.id).eq('status','scheduled');
         throw inviteError;
       }
-      await Promise.allSettled(inviteeIds.map((userId)=>sendPushToUser(userId,{
-        title:'Private LIVE Event invitation',body:'You have been invited to '+data.title,
-        data:{type:'live_event_invitation',eventId:data.id,creatorId:req.user.id},
-      })));
+      if (!inviteOutboxEnabled()) {
+        await Promise.allSettled(inviteeIds.map((userId)=>sendPushToUser(userId,{
+          title:'Private LIVE Event invitation',body:'You have been invited to '+data.title,
+          data:{type:'live_event_invitation',eventId:data.id,creatorId:req.user.id},
+        })));
+      }
     }
     return res.status(201).json({event:shapeEvent(data),invitedCount:inviteeIds.length});
   } catch(error) {
@@ -261,10 +267,12 @@ router.post('/events/:eventId/invites', async (req,res) => {
       const {error}=await supabaseAdmin.from('live_event_invites').upsert(rows,{onConflict:'event_id,invited_user_id'});
       if (error) throw error;
     }
-    await Promise.allSettled(pendingInvitees.map((userId)=>sendPushToUser(userId,{
-      title:'Private LIVE Event invitation',body:'You have been invited to '+event.title,
-      data:{type:'live_event_invitation',eventId,creatorId:req.user.id},
-    })));
+    if (!inviteOutboxEnabled()) {
+      await Promise.allSettled(pendingInvitees.map((userId)=>sendPushToUser(userId,{
+        title:'Private LIVE Event invitation',body:'You have been invited to '+event.title,
+        data:{type:'live_event_invitation',eventId,creatorId:req.user.id},
+      })));
+    }
     return res.status(200).json({invitedCount:pendingInvitees.length,alreadyAcceptedCount:alreadyAccepted.size});
   } catch(error) {
     console.error('[live-events] invite failed:',error?.message||error);
