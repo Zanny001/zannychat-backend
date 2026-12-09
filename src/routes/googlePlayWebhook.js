@@ -16,8 +16,8 @@ function decodePubSubMessage(message) {
 router.post('/', async (req, res) => {
   const audience = process.env.GOOGLE_PLAY_PUBSUB_AUDIENCE;
   const serviceAccountEmail = process.env.GOOGLE_PLAY_PUBSUB_SERVICE_ACCOUNT_EMAIL;
-  if (!audience || !serviceAccountEmail || !process.env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON
-      || process.env.LIVE_GOOGLE_PLAY_BILLING_ENABLED !== 'true') {
+  // Keep refund notifications available while purchase checkout remains disabled.
+  if (!audience || !serviceAccountEmail || !process.env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON) {
     return res.status(503).json({ error: 'Google Play purchase notifications are not configured' });
   }
 
