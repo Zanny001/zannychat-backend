@@ -8,12 +8,14 @@ const workerSource = fs.readFileSync(path.join(__dirname, '../src/jobs/liveEvent
 const route = fs.readFileSync(path.join(__dirname, '../src/routes/liveEvents.js'), 'utf8');
 const index = fs.readFileSync(path.join(__dirname, '../src/index.js'), 'utf8');
 
-test('private LIVE Event invitations enqueue durable delivery rows transactionally with invite writes', () => {
+test('private LIVE Event invitations are queued atomically by a service-role RPC', () => {
   assert.match(migration, /CREATE TABLE IF NOT EXISTS public\.live_event_invite_deliveries/);
   assert.match(migration, /UNIQUE \(event_id, invited_user_id, invitation_updated_at\)/);
-  assert.match(migration, /AFTER INSERT OR UPDATE OF status, updated_at ON public\.live_event_invites/);
+  assert.match(migration, /FUNCTION public\.queue_live_event_invites/);
+  assert.match(migration, /INSERT INTO public\.live_event_invite_deliveries/);
   assert.match(migration, /ON CONFLICT \(event_id, invited_user_id, invitation_updated_at\) DO NOTHING/);
-  assert.match(migration, /FROM public\.live_event_invites\s+WHERE status = 'pending'/);
+  assert.match(migration, /REVOKE ALL ON FUNCTION public\.queue_live_event_invites/);
+  assert.match(migration, /GRANT EXECUTE ON FUNCTION public\.queue_live_event_invites/);
   assert.match(migration, /ENABLE ROW LEVEL SECURITY/);
   assert.match(migration, /REVOKE ALL ON public\.live_event_invite_deliveries FROM PUBLIC, anon, authenticated/);
   assert.match(migration, /GRANT ALL ON public\.live_event_invite_deliveries TO service_role/);
@@ -84,9 +86,10 @@ test('LIVE Event invite delivery retries with bounded exponential backoff and tr
   assert.equal(updates[1].nextValue, 'sending');
 });
 
-test('invite outbox is opt-in and legacy direct push remains active until migration and flag are enabled', () => {
+test('invite outbox is opt-in; direct push remains active while the feature is disabled', () => {
   assert.match(route, /function inviteOutboxEnabled\(\)/);
-  assert.match(route, /if \(!inviteOutboxEnabled\(\)\)/);
+  assert.match(route, /if \(inviteOutboxEnabled\(\)\)/);
+  assert.match(route, /rpc\('queue_live_event_invites'/);
   assert.match(route, /sendPushToUser\(userId/);
   assert.match(workerSource, /claim_live_event_invite_deliveries/);
   assert.match(index, /startLiveEventInviteDeliveryWorker/);
