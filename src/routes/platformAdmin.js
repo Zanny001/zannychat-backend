@@ -147,6 +147,43 @@ router.patch('/live/reports/:reportId', requirePlatformPermission('live.reports.
   }
 });
 
+router.get('/calls', requirePlatformPermission('calls.read'), async (req, res) => {
+  const query = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+  const kind = typeof req.query.kind === 'string' ? req.query.kind : '';
+  const status = typeof req.query.status === 'string' ? req.query.status.trim() : '';
+  const limit = Number(req.query.limit || 25);
+  const offset = Number(req.query.offset || 0);
+  if ((query && (query.length < 2 || query.length > 64 || !/^[A-Za-z0-9 .-]+$/.test(query)))
+      || (kind && !['direct', 'group'].includes(kind))
+      || (status && (status.length > 32 || !/^[a-z_]+$/.test(status)))
+      || !Number.isInteger(limit) || limit < 1 || limit > 50
+      || !Number.isInteger(offset) || offset < 0 || offset > 10000) {
+    return res.status(400).json({ error: 'Provide valid call filters and pagination.' });
+  }
+  if (!supabaseAdmin) return res.status(503).json({ error: 'Call operations are unavailable' });
+  try {
+    const { data, error } = await supabaseAdmin.rpc('list_admin_call_operations', {
+      p_query: query || null, p_kind: kind || null, p_status: status || null, p_limit: limit, p_offset: offset,
+    });
+    if (error) throw error;
+    await writeAuditEvent(req, {
+      action: 'platform.calls.search',
+      targetType: 'call_directory',
+      metadata: { queryLength: query.length, kind: kind || null, status: status || null, returnedCount: (data || []).length, limit, offset },
+    });
+    const totalValue = data?.[0]?.total_count;
+    const total = totalValue === undefined ? null : Number(totalValue);
+    return res.json({
+      calls: (data || []).map(({ total_count, ...call }) => call),
+      pagination: { limit, offset, total: Number.isSafeInteger(total) ? total : null, hasMore: Number.isSafeInteger(total) ? offset + (data || []).length < total : (data || []).length === limit },
+      observedAt: new Date().toISOString(),
+    });
+  } catch (error) {
+    console.error('[platform-admin] call operations query failed:', error?.message || error);
+    return res.status(503).json({ error: 'Call operations are temporarily unavailable' });
+  }
+});
+
 router.get('/live/rooms', requirePlatformPermission('live.rooms.read'), async (req, res) => {
   const query = typeof req.query.q === 'string' ? req.query.q.trim() : '';
   const status = typeof req.query.status === 'string' ? req.query.status : '';
