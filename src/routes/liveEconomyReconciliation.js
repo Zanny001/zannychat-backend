@@ -34,6 +34,7 @@ router.use(requireAdminSession, makeLimiter({
 }));
 
 router.get('/access', async (req, res) => {
+  if (!supabaseAdmin) return res.status(503).json({ error: 'Finance permission service is unavailable' });
   try {
     return res.json({ isAdmin: await hasEconomyReadPermission(req.user?.id) });
   } catch (error) {
