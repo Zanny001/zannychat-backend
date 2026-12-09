@@ -452,18 +452,12 @@ router.post('/apple/verify', async (req, res) => {
       return res.status(400).json({ error: 'Apple transaction product identifier is invalid' });
     }
     const { data: pack, error: packageError } = await supabaseAdmin.from('live_spark_packages')
-      .select('package_id,sparks,amount_minor,currency')
+      .select('package_id,sparks,amount_minor,currency,is_active')
       .eq('provider', 'apple_iap').eq('currency', 'NGN')
-      .eq('package_id', productId).eq('is_active', true).maybeSingle();
+      .eq('package_id', productId).maybeSingle();
     if (packageError) throw packageError;
-    if (!pack || !Number.isSafeInteger(Number(pack.sparks)) || Number(pack.sparks) <= 0) {
-      return res.status(404).json({ error: 'This Apple Sparks product is not available' });
-    }
 
     const amountMinor = minorUnitsFromApplePrice(transaction.price, transaction.currency);
-    if (amountMinor !== Number(pack.amount_minor)) {
-      return res.status(409).json({ error: 'Apple transaction price does not match the configured Sparks package', code: 'APPLE_PRODUCT_PRICE_MISMATCH' });
-    }
     const purchaseDate = Number(transaction.purchaseDate);
     if (!Number.isSafeInteger(purchaseDate) || purchaseDate <= 0
         || purchaseDate > Date.now() + 5 * 60 * 1000) {
@@ -472,12 +466,27 @@ router.post('/apple/verify', async (req, res) => {
 
     const transactionKey = 'apple:' + sha256Hex(String(transaction.transactionId));
     const { data: existing, error: existingError } = await supabaseAdmin.from('live_spark_purchases')
-      .select('id,user_id,package_id,provider_reference,status,amount_minor,currency')
+      .select('id,user_id,package_id,provider_reference,status,amount_minor,currency,sparks')
       .eq('provider', 'apple_iap').eq('provider_transaction_id', transactionKey).maybeSingle();
     if (existingError) throw existingError;
     if (existing && (existing.user_id !== req.user.id || existing.package_id !== productId
         || Number(existing.amount_minor) !== amountMinor || existing.currency !== 'NGN')) {
       return res.status(409).json({ error: 'This Apple transaction is already associated with a different Sparks order' });
+    }
+
+    // Existing orders keep their original Sparks quantity and amount so a
+    // catalogue deactivation/reprice cannot block a safe StoreKit retry.
+    if (!existing && (!pack?.is_active || !Number.isSafeInteger(Number(pack.sparks)) || Number(pack.sparks) <= 0
+        || !Number.isSafeInteger(Number(pack.amount_minor)) || Number(pack.amount_minor) <= 0)) {
+      return res.status(404).json({ error: 'This Apple Sparks product is not available' });
+    }
+    const expectedAmountMinor = Number(existing ? existing.amount_minor : pack.amount_minor);
+    const sparksToCredit = Number(existing ? existing.sparks : pack.sparks);
+    if (!Number.isSafeInteger(sparksToCredit) || sparksToCredit <= 0) {
+      return res.status(409).json({ error: 'The stored Sparks purchase quantity is invalid' });
+    }
+    if (amountMinor !== expectedAmountMinor) {
+      return res.status(409).json({ error: 'Apple transaction price does not match the original Sparks order', code: 'APPLE_PRODUCT_PRICE_MISMATCH' });
     }
 
     let purchase = existing;
@@ -489,7 +498,7 @@ router.post('/apple/verify', async (req, res) => {
           provider: 'apple_iap',
           provider_reference: reference,
           package_id: productId,
-          sparks: pack.sparks,
+          sparks: sparksToCredit,
           amount_minor: amountMinor,
           currency: 'NGN',
           provider_product_id: productId,
@@ -538,7 +547,7 @@ router.post('/apple/verify', async (req, res) => {
       transactionFinalized: false,
       storeAcknowledgementRequired: true,
       purchaseId: fulfilment?.purchaseId || purchase.id,
-      sparks: Number(pack.sparks),
+      sparks: sparksToCredit,
       replayed: Boolean(fulfilment?.replayed),
     });
   } catch (error) {
