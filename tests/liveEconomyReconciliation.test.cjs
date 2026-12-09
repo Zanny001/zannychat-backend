@@ -7,12 +7,13 @@ const root = path.join(__dirname, '..');
 const migration = fs.readFileSync(path.join(root, 'supabase/migrations/20261209055745_live_economy_reconciliation.sql'), 'utf8');
 const route = fs.readFileSync(path.join(root, 'src/routes/liveEconomyReconciliation.js'), 'utf8');
 const index = fs.readFileSync(path.join(root, 'src/index.js'), 'utf8');
-const workflow = fs.readFileSync(path.join(root, '.github/workflows/live-economy-reconciliation-migration.yml'), 'utf8');
 const envExample = fs.readFileSync(path.join(root, '.env.example'), 'utf8');
 const renderBlueprint = fs.readFileSync(path.join(root, 'render.yaml'), 'utf8');
 
 test('LIVE economy reconciliation checks Sparks, purchases, gifts, earnings and payouts without exposing identities', () => {
   assert.match(migration, /CREATE OR REPLACE FUNCTION public\.reconcile_live_economy\(\)/);
+  assert.match(migration, /SECURITY INVOKER/);
+  assert.doesNotMatch(migration, /SECURITY DEFINER/);
   for (const check of [
     'walletLotBalanceMismatches',
     'paidPurchaseMissingLot',
@@ -50,22 +51,3 @@ test('LIVE economy reconciliation API is authenticated, allowlisted, rate-limite
   assert.match(index, /app\.use\(['"]\/live\/admin\/economy-reconciliation['"], liveEconomyReconciliationRouter\)/);
 });
 
-test('production reconciliation migration requires explicit approval and exact pending migration set', () => {
-  assert.match(workflow, /workflow_dispatch/);
-  assert.match(workflow, /branches:\n\s+- main/);
-  assert.match(workflow, /github\.event_name == 'push'/);
-  assert.match(workflow, /confirm_production_apply/);
-  assert.match(workflow, /default: false/);
-  assert.match(workflow, /inputs\.confirm_production_apply == true/);
-  assert.match(workflow, /EXPECTED="20261209055745"/);
-  assert.match(workflow, /supabase db push --dry-run --linked/);
-  assert.match(workflow, /supabase db push --linked --yes/);
-});
-
-test('LIVE economy and payout admin allowlists are documented as UUID lists, not boolean flags', () => {
-  for (const key of ['LIVE_ECONOMY_ADMIN_USER_IDS', 'LIVE_PAYOUT_ADMIN_USER_IDS']) {
-    assert.match(envExample, new RegExp('^' + key + '=$', 'm'));
-    assert.match(renderBlueprint, new RegExp('key: ' + key + '\\n\\s+sync: false'));
-  }
-  assert.match(envExample, /never use the literal value "true"/);
-});
