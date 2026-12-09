@@ -10,11 +10,12 @@ const migration = fs.readFileSync(
   'utf8',
 );
 
-test('native Play verification requires auth, an active server-owned package and a configured provider', () => {
+test('native Play verification requires auth, a server-owned package for new orders and a configured provider', () => {
   assert.match(route, /router\.use\(requireAuth/);
   assert.match(route, /LIVE_GOOGLE_PLAY_BILLING_ENABLED === 'true'/);
   assert.match(route, /GOOGLE_PLAY_SERVICE_ACCOUNT_JSON/);
-  assert.match(route, /\.eq\('provider', 'google_play'\)[\s\S]*\.eq\('currency', 'NGN'\)[\s\S]*\.eq\('is_active', true\)/);
+  assert.match(route, /\.eq\('provider', 'google_play'\)[\s\S]*\.eq\('currency', 'NGN'\)[\s\S]*\.eq\('package_id', packageId\)\.maybeSingle\(\)/);
+  assert.match(route, /if \(!existing && \(!pack\?\.is_active/);
   assert.match(route, /obfuscatedAccountId: sha256Hex\(req\.user\.id\)/);
   assert.doesNotMatch(route, /amount_minor:\s*req\.body/);
   assert.doesNotMatch(route, /sparks:\s*req\.body/);
@@ -60,4 +61,21 @@ test('verified Google Play purchases generate a private owner-scoped receipt aft
   const receipt = route.indexOf('ensureLivePurchaseReceipt(purchase.provider_reference', fulfil);
   assert.ok(receipt > fulfil);
   assert.match(route.slice(receipt), /channel: 'Google Play'/);
+});
+
+
+test('Google Play and Apple acknowledgement retries remain valid after catalogue deactivation or repricing', () => {
+  const googleStart = route.indexOf("router.post('/native/verify'");
+  const appleStart = route.indexOf("router.post('/apple/verify'");
+  const google = route.slice(googleStart, appleStart);
+  const apple = route.slice(appleStart);
+  for (const section of [google, apple]) {
+    assert.match(section, /select\('package_id,sparks,amount_minor,currency,is_active'\)/);
+    assert.match(section, /select\('id,user_id,package_id,provider_reference[\s\S]*sparks'\)/);
+    assert.match(section, /if \(!existing && \(!pack\?\.is_active/);
+    assert.match(section, /expectedAmountMinor = Number\(existing \? existing\.amount_minor : pack\.amount_minor\)/);
+    assert.match(section, /sparksToCredit = Number\(existing \? existing\.sparks : pack\.sparks\)/);
+    assert.match(section, /sparks: sparksToCredit/);
+    assert.match(section, /storeAcknowledgementRequired: true/);
+  }
 });
