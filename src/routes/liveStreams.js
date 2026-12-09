@@ -1208,9 +1208,11 @@ router.post('/:streamId/invites', async (req, res) => {
     if (profileError) throw profileError;
     const existing = new Set((profiles || []).map((row) => row.id));
     if (invitees.some((id) => !existing.has(id))) return res.status(404).json({ error: 'One or more invitees do not exist' });
+    const invitationUpdatedAt = new Date().toISOString();
     const rows = invitees.map((userId) => ({
       stream_id: streamId, user_id: userId, invited_by: req.user.id,
       invitation_type: 'viewer', status: 'pending', requested_by: null,
+      updated_at: invitationUpdatedAt,
     }));
     const { error } = await supabaseAdmin.from('live_stream_invites').upsert(rows, { onConflict: 'stream_id,user_id,invitation_type' });
     if (error) throw error;
@@ -1291,6 +1293,7 @@ router.post('/:streamId/guest-requests', makeLimiter({ windowMs: 60 * 1000, max:
     const { error } = await supabaseAdmin.from('live_stream_invites').upsert({
       stream_id: streamId, user_id: req.user.id, invited_by: stream.creator_id,
       requested_by: req.user.id, invitation_type: 'guest', status: 'requested',
+      updated_at: new Date().toISOString(),
     }, { onConflict: 'stream_id,user_id,invitation_type' });
     if (error) throw error;
     const requesterName = req.user.user_metadata?.name || req.user.user_metadata?.full_name || 'A LIVE viewer';
