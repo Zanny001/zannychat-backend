@@ -234,35 +234,48 @@ router.post('/native/verify', async (req, res) => {
   const transactionKey = 'gplay:' + sha256Hex(purchaseToken);
   try {
     const { data: pack, error: packageError } = await supabaseAdmin.from('live_spark_packages')
-      .select('package_id,sparks,amount_minor,currency')
+      .select('package_id,sparks,amount_minor,currency,is_active')
       .eq('provider', 'google_play').eq('currency', 'NGN')
-      .eq('package_id', packageId).eq('is_active', true).maybeSingle();
+      .eq('package_id', packageId).maybeSingle();
     if (packageError) throw packageError;
-    if (!pack || !Number.isSafeInteger(Number(pack.sparks)) || Number(pack.sparks) <= 0
-        || !Number.isSafeInteger(Number(pack.amount_minor)) || Number(pack.amount_minor) <= 0) {
-      return res.status(404).json({ error: 'This Google Play Sparks product is not available' });
-    }
 
     const billing = createGooglePlayBillingClient();
     const verified = await billing.verifyProductPurchase({
       packageName,
-      productId: pack.package_id,
+      productId: packageId,
       purchaseToken,
       obfuscatedAccountId: sha256Hex(req.user.id),
     });
+
+    const { data: existing, error: existingError } = await supabaseAdmin.from('live_spark_purchases')
+      .select('id,user_id,package_id,provider_reference,provider_order_id,status,amount_minor,provider_fee_minor,currency,sparks')
+      .eq('provider', 'google_play').eq('provider_transaction_id', transactionKey).maybeSingle();
+    if (existingError) throw existingError;
+    if (existing && (existing.user_id !== req.user.id || existing.package_id !== packageId)) {
+      return res.status(409).json({ error: 'This store purchase is already associated with another ZannyChat order' });
+    }
+
+    // Once an order exists, its immutable Sparks quantity and price are the
+    // source of truth for retries. Deactivating or repricing a catalogue SKU
+    // must never strand a previously verified, unacknowledged store purchase.
+    if (!existing && (!pack?.is_active || !Number.isSafeInteger(Number(pack.sparks)) || Number(pack.sparks) <= 0
+        || !Number.isSafeInteger(Number(pack.amount_minor)) || Number(pack.amount_minor) <= 0)) {
+      return res.status(404).json({ error: 'This Google Play Sparks product is not available' });
+    }
+    const expectedAmountMinor = Number(existing ? existing.amount_minor : pack.amount_minor);
+    const sparksToCredit = Number(existing ? existing.sparks : pack.sparks);
+    const expectedCurrency = existing ? existing.currency : pack.currency;
+    if (!Number.isSafeInteger(sparksToCredit) || sparksToCredit <= 0) {
+      return res.status(409).json({ error: 'The stored Sparks purchase quantity is invalid' });
+    }
+    if (verified.amountMinor !== expectedAmountMinor || verified.currency !== expectedCurrency) {
+      return res.status(409).json({ error: 'The verified Google Play price does not match the original Sparks order', code: 'STORE_PRODUCT_PRICE_MISMATCH' });
+    }
     if (![0, 1].includes(verified.consumptionState)) {
       return res.status(503).json({ error: 'Google Play purchase consumption state could not be confirmed' });
     }
-    if (verified.amountMinor !== Number(pack.amount_minor)) {
-      return res.status(409).json({ error: 'The verified Google Play price does not match the configured Sparks package price', code: 'STORE_PRODUCT_PRICE_MISMATCH' });
-    }
-
-    const { data: existing, error: existingError } = await supabaseAdmin.from('live_spark_purchases')
-      .select('id,user_id,package_id,provider_reference,provider_order_id,status,amount_minor,provider_fee_minor,currency')
-      .eq('provider', 'google_play').eq('provider_transaction_id', transactionKey).maybeSingle();
-    if (existingError) throw existingError;
-    if (existing && (existing.user_id !== req.user.id || existing.package_id !== pack.package_id)) {
-      return res.status(409).json({ error: 'This store purchase is already associated with another ZannyChat order' });
+    if (verified.productId && verified.productId !== packageId) {
+      return res.status(409).json({ error: 'The verified Google Play product does not match this Sparks order' });
     }
     if (verified.consumptionState === 1 && (!existing || existing.status !== 'paid')) {
       return res.status(409).json({ error: 'This Google Play purchase was already consumed and cannot be safely credited' });
@@ -285,7 +298,7 @@ router.post('/native/verify', async (req, res) => {
           provider_reference: reference,
           provider_order_id: verified.orderId,
           package_id: pack.package_id,
-          sparks: pack.sparks,
+          sparks: sparksToCredit,
           amount_minor: verified.amountMinor,
           provider_fee_minor: verified.providerFeeMinor,
           currency: verified.currency,
@@ -342,7 +355,7 @@ router.post('/native/verify', async (req, res) => {
       transactionFinalized: false,
       storeAcknowledgementRequired: true,
       purchaseId: fulfilment?.purchaseId || purchase.id,
-      sparks: Number(pack.sparks),
+      sparks: sparksToCredit,
       replayed: Boolean(fulfilment?.replayed),
     });
   } catch (error) {
