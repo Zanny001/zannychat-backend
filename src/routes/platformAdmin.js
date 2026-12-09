@@ -438,7 +438,7 @@ router.post('/support/cases/:caseId/messages', requirePlatformPermission('suppor
             body: 'Your support request #' + supportCase.case_number + ' has a new reply.',
             data: { type: 'support_reply', caseId, caseNumber: supportCase.case_number, messageId: data },
           });
-          notification = { acceptedByExpo: Number(result?.sent) || 0, failed: Number(result?.failed) || 0, noTokens: Boolean(result?.noTokens) };
+          notification = { acceptedByExpo: Number(result?.sent) || 0, failed: Number(result?.failed) || 0, noTokens: Boolean(result?.noTokens), muted: Boolean(result?.muted) };
         }
       } catch (pushError) {
         console.warn('[platform-admin] support reply push was not accepted:', pushError?.message || pushError);
