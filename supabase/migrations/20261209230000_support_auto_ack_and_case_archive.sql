@@ -276,7 +276,7 @@ begin
         'application/vnd.ms-powerpoint','application/vnd.openxmlformats-officedocument.presentationml.presentation',
         'text/plain','text/csv'
       )
-      or v_size<1 or v_size>10485760 then
+      or v_size < 1 or v_size > 10485760 then
       raise exception 'One or more support attachments are invalid';
     end if;
   end loop;
