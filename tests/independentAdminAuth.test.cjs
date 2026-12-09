@@ -35,6 +35,8 @@ test('independent administrator login issues a short-lived signed session withou
 });
 
 test('independent administrator login rejects invalid credentials and tampered tokens', async () => {
+  const previousAdminOnly = process.env.ADMIN_AUTH_ONLY;
+  process.env.ADMIN_AUTH_ONLY = 'true';
   const app = express();
   app.use(express.json());
   app.use('/admin-auth', require('../src/routes/adminAuth'));
@@ -48,6 +50,12 @@ test('independent administrator login rejects invalid credentials and tampered t
   }, auth.adminAuthSecret());
   const invalid = await request(app).get('/admin-auth/session').set('Authorization', 'Bearer ' + token + 'x');
   assert.equal(invalid.status, 401);
+  const expired = auth.signAdminToken({
+    iss: auth.ADMIN_AUTH_ISSUER, aud: auth.ADMIN_AUTH_AUDIENCE,
+    sub: adminId, email, iat: now - 3600, exp: now - 1, jti: 'expired-test',
+  }, auth.adminAuthSecret());
+  assert.equal(auth.verify(expired), null);
+  if (previousAdminOnly === undefined) delete process.env.ADMIN_AUTH_ONLY; else process.env.ADMIN_AUTH_ONLY = previousAdminOnly;
 });
 
 test('disabled administrator accounts invalidate previously issued sessions', () => {
