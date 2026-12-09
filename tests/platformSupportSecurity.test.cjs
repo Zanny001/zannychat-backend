@@ -72,3 +72,31 @@ test('support records are private, RLS-enabled and service-role-only', () => {
   }
   assert.match(retentionMigration, /on delete set null/);
 });
+
+
+test('support intake creates an explicitly automated acknowledgement without claiming human review', () => {
+  const migration = read('supabase/migrations/20261209230000_support_auto_ack_and_case_archive.sql');
+  assert.match(migration, /author_type in \('user','staff','system'\)/);
+  assert.match(migration, /'system',null,v_ack,false/);
+  assert.match(migration, /Automated acknowledgement/);
+  assert.match(migration, /has not reviewed it yet/);
+  assert.match(migration, /case.auto_acknowledged/);
+  assert.match(migration, /first_staff_response_at/);
+  assert.doesNotMatch(migration, /set first_staff_response_at\s*=/);
+});
+
+test('customer support archive and hide states are per-user and preserve original support records', () => {
+  const migration = read('supabase/migrations/20261209230000_support_auto_ack_and_case_archive.sql');
+  const customerRoute = read('src/routes/support.js');
+  assert.match(migration, /platform_support_case_user_state/);
+  assert.match(migration, /primary key \(case_id,user_id\)/);
+  assert.match(migration, /s\.hidden_at is null/);
+  assert.match(migration, /set_my_support_case_state/);
+  assert.match(migration, /Only resolved or closed support requests can be archived or removed/);
+  assert.match(migration, /case\.user_/);
+  assert.match(customerRoute, /list_my_support_cases_v2/);
+  assert.match(customerRoute, /p_archived: archived/);
+  assert.match(customerRoute, /router\.patch\('\/cases\/:caseId\/state'/);
+  assert.match(customerRoute, /p_user_id: req\.user\.id, p_case_id: caseId, p_action: action/);
+  assert.doesNotMatch(migration, /delete from private\.platform_support_cases/i);
+});
