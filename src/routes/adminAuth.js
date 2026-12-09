@@ -7,7 +7,7 @@ const { configuredAdmins, signAdminToken, adminAuthSecret, ADMIN_AUTH_ISSUER, AD
 const router = express.Router();
 const scrypt = promisify(crypto.scrypt);
 const loginLimiter = makeLimiter({ windowMs: 15 * 60 * 1000, max: 5, error: 'Too many administrator sign-in attempts. Wait 15 minutes and try again.' });
-router.use(loginLimiter);
+const sessionLimiter = makeLimiter({ windowMs: 60 * 1000, max: 60, error: 'Too many administrator session checks. Wait a moment and retry.' });
 
 function parsePasswordHash(value) {
   if (typeof value !== 'string') return null;
@@ -29,7 +29,7 @@ async function verifyPassword(password, encoded) {
   } catch (_) { return false; }
 }
 
-router.post('/login', async (req, res) => {
+router.post('/login', loginLimiter, async (req, res) => {
   if (!adminAuthSecret()) return res.status(503).json({ error: 'Independent administrator authentication is not configured' });
   const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
   const password = typeof req.body?.password === 'string' ? req.body.password : '';
@@ -50,7 +50,7 @@ router.post('/login', async (req, res) => {
   return res.json({ accessToken: token, tokenType: 'Bearer', expiresIn, admin: { email: admin.email, role: 'admin' } });
 });
 
-router.get('/session', (req, res) => {
+router.get('/session', sessionLimiter, (req, res) => {
   const { requireAdminSession } = require('../middleware/requireAdminSession');
   return requireAdminSession(req, res, () => res.json({ authenticated: true, admin: { email: req.admin.email, role: 'admin' } }));
 });
