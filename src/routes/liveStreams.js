@@ -138,13 +138,16 @@ async function notifyLiveInviteDelivery(recipientId, invitedUserId, notification
 
 async function notifyLiveInviteUsers(userIds, notification, notificationType) {
   const ids = [...new Set((userIds || []).filter(validId))];
-  const results = await Promise.allSettled(ids.map((userId) =>
-    notifyLiveInviteDelivery(userId, userId, notification, notificationType)));
-  results.forEach((result) => {
-    if (result.status === 'rejected') {
-      console.error('[live] invitation delivery failed:', result.reason?.message || result.reason);
-    }
-  });
+  for (let offset = 0; offset < ids.length; offset += 20) {
+    const batch = ids.slice(offset, offset + 20);
+    const results = await Promise.allSettled(batch.map((userId) =>
+      notifyLiveInviteDelivery(userId, userId, notification, notificationType)));
+    results.forEach((result) => {
+      if (result.status === 'rejected') {
+        console.error('[live] invitation delivery failed:', result.reason?.message || result.reason);
+      }
+    });
+  }
 }
 
 async function notifyCreatorFollowers(creatorId, notification) {
