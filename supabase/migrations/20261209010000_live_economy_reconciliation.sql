@@ -23,6 +23,11 @@ DECLARE
   v_paid_payout_missing_transfer_code bigint := 0;
   v_payout_beneficiary_mismatches bigint := 0;
   v_open_risk_events bigint := 0;
+  v_unmatched_risk_events bigint := 0;
+  v_failed_risk_events bigint := 0;
+  v_spark_packages bigint := 0;
+  v_active_spark_packages bigint := 0;
+  v_active_reward_rules bigint := 0;
   v_paid_purchases bigint := 0;
   v_gift_transactions bigint := 0;
   v_creator_earnings bigint := 0;
@@ -148,8 +153,20 @@ BEGIN
     );
 
   SELECT COUNT(*) INTO v_open_risk_events
-  FROM public.live_purchase_risk_events
-  WHERE status = 'open';
+  FROM public.live_purchase_risk_events WHERE status = 'open';
+
+  SELECT COUNT(*) INTO v_unmatched_risk_events
+  FROM public.live_purchase_risk_events WHERE status = 'unmatched';
+
+  SELECT COUNT(*) INTO v_failed_risk_events
+  FROM public.live_purchase_risk_events WHERE status = 'failed';
+
+  SELECT COUNT(*), COUNT(*) FILTER (WHERE is_active)
+  INTO v_spark_packages, v_active_spark_packages
+  FROM public.live_spark_packages;
+
+  SELECT COUNT(*) INTO v_active_reward_rules
+  FROM public.live_creator_reward_rules WHERE is_active = true;
 
   SELECT COUNT(*) INTO v_paid_purchases
   FROM public.live_spark_purchases WHERE status = 'paid';
@@ -182,7 +199,15 @@ BEGIN
     'checkedAt', now(),
     'healthy', v_issue_count = 0,
     'issueCount', v_issue_count,
+    'riskClear', (v_open_risk_events + v_unmatched_risk_events + v_failed_risk_events) = 0,
     'openPurchaseRiskEvents', v_open_risk_events,
+    'unmatchedPurchaseRiskEvents', v_unmatched_risk_events,
+    'failedPurchaseRiskEvents', v_failed_risk_events,
+    'configuration', jsonb_build_object(
+      'sparkPackagesConfigured', v_spark_packages,
+      'activeSparkPackages', v_active_spark_packages,
+      'activeCreatorRewardRules', v_active_reward_rules
+    ),
     'recordCounts', jsonb_build_object(
       'paidPurchases', v_paid_purchases,
       'giftTransactions', v_gift_transactions,
