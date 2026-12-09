@@ -20,7 +20,8 @@ async function signAdminSupportAttachments(messages, caseId) {
     const attachments = Array.isArray(message.attachments) ? message.attachments : [];
     const signed = await Promise.all(attachments.map(async (item) => {
       const path = typeof item?.path === 'string' ? item.path : '';
-      if (!path.startsWith(caseId + '/') || !/^[0-9a-f-]{36}\\/[0-9a-f-]{36}\\/[0-9a-f-]{36}_[A-Za-z0-9._-]{1,120}$/.test(path)) {
+      const [casePath, ownerId, fileName] = path.split('/');
+      if (casePath !== caseId || !UUID.test(ownerId || '') || !/^[0-9a-f-]{36}_[A-Za-z0-9._-]{1,120}$/.test(fileName || '')) {
         return { ...item, signedUrl: null };
       }
       try {
