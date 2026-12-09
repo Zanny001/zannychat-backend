@@ -60,3 +60,17 @@ test('disabled administrator accounts invalidate previously issued sessions', ()
   process.env.ADMIN_AUTH_USERS = JSON.stringify([{ email, adminId, enabled: false }]);
   assert.equal(auth.verify(token), null);
 });
+
+test('ADMIN_AUTH_ONLY rejects legacy or missing bearer sessions after rollout', () => {
+  const previous = process.env.ADMIN_AUTH_ONLY;
+  process.env.ADMIN_AUTH_ONLY = 'true';
+  const auth = require('../src/middleware/requireAdminSession');
+  let status = null; let payload = null; let passed = false;
+  const req = { headers: {} };
+  const res = { status(code) { status = code; return this; }, json(body) { payload = body; return this; } };
+  auth.requireAdminSession(req, res, () => { passed = true; });
+  assert.equal(status, 401);
+  assert.equal(payload.error, 'Valid independent administrator session required');
+  assert.equal(passed, false);
+  if (previous === undefined) delete process.env.ADMIN_AUTH_ONLY; else process.env.ADMIN_AUTH_ONLY = previous;
+});
