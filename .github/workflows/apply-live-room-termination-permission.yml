@@ -79,7 +79,7 @@ jobs:
           }' | sort -u)"
           if [ -n "$REMOTE_ONLY" ]; then
             while IFS= read -r version; do
-              [[ "$version" =~ ^[0-9]{14}$ ]] || { echo "::error::Unexpected remote migration version format"; exit 1; }
+              [[ "$version" =~ ^([0-9]{4}|[0-9]{14})$ ]] || { echo "::error::Unexpected remote migration version format"; exit 1; }
               if ! compgen -G "$WORKDIR/supabase/migrations/${version}_*.sql" > /dev/null; then
                 printf '%s\n' "-- Remote-applied migration $version; temporary placeholder only for this one-off production push." > "$WORKDIR/supabase/migrations/${version}_remote_applied_placeholder.sql"
               fi
