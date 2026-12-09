@@ -67,3 +67,13 @@ test('only an enabled super administrator may grant or change super-admin roles'
   assert.match(safeguard, /Only an enabled super administrator may grant or change a super administrator role/);
   assert.match(safeguard, /p_role_key = 'super_admin'/);
 });
+
+test('admin access context returns only the authenticated staff member permissions', () => {
+  const permissionsMigration = fs.readFileSync(path.join(root, 'supabase/migrations/20261209160804_list_platform_admin_permissions.sql'), 'utf8');
+  assert.match(permissionsMigration, /security invoker/i);
+  assert.match(permissionsMigration, /private\.platform_admin_role_permissions/);
+  assert.match(permissionsMigration, /grant execute on function public\.list_platform_admin_permissions\(uuid\) to service_role/i);
+  assert.match(route, /list_platform_admin_permissions/);
+  assert.match(route, /permissions\.includes\('platform\.overview\.read'\)/);
+  assert.match(route, /return res\.json\(\{ isAdmin, permissions \}\)/);
+});
