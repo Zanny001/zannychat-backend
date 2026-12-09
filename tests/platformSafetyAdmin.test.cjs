@@ -42,3 +42,11 @@ test('staff safety APIs require platform admin sessions and audit all sensitive 
   assert.doesNotMatch(route, /\.from\(['"]reports['"]\)/);
   assert.doesNotMatch(route, /\.from\(['"]messages['"]\)/);
 });
+
+test('case creation uses a named unique constraint to avoid PL/pgSQL output-column ambiguity', () => {
+  const fix = fs.readFileSync(path.join(root, 'supabase/migrations/20261209154507_fix_admin_safety_case_create_conflict.sql'), 'utf8');
+  assert.match(fix, /on conflict on constraint admin_safety_cases_report_id_key do nothing/i);
+  assert.match(fix, /where safety_case\.report_id = p_report_id/i);
+  assert.match(fix, /p_severity is null/);
+  assert.match(fix, /p_category is null/);
+});
