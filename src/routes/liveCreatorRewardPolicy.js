@@ -1,10 +1,10 @@
 const express = require('express');
-const { requireAuth } = require('../middleware/requireAuth');
+const { requireAdminSession } = require('../middleware/requireAdminSession');
 const { makeLimiter } = require('../middleware/rateLimit');
 const { supabaseAdmin } = require('../config/supabaseAdmin');
 
 const router = express.Router();
-router.use(requireAuth, makeLimiter({ windowMs: 60 * 1000, max: 12, error: 'Creator reward policy requests are rate-limited.' }));
+router.use(requireAdminSession, makeLimiter({ windowMs: 60 * 1000, max: 12, error: 'Creator reward policy requests are rate-limited.' }));
 
 function validUuid(value) {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(value || ''));

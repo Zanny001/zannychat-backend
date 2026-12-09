@@ -74,7 +74,8 @@
     "test:ai-client-timeout": "node --test tests/aiClientTimeout.test.cjs",
     "jobs:reconciliation": "node src/jobs/reconciliation.js",
     "test:apple-storekit": "node --test tests/appleStoreBilling.test.cjs",
-    "test:apple-provider-fee": "node --test tests/appleProviderFeeSettlement.test.cjs"
+    "test:apple-provider-fee": "node --test tests/appleProviderFeeSettlement.test.cjs",
+    "test:independent-admin-auth": "node --test tests/independentAdminAuth.test.cjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.45.0",

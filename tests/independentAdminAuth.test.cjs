@@ -1,0 +1,84 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+const { promisify } = require('node:util');
+const express = require('express');
+const request = require('supertest');
+const scrypt = promisify(crypto.scrypt);
+
+const adminId = '123e4567-e89b-42d3-a456-426614174000';
+const email = 'operator@example.com';
+const password = 'a-long-unique-admin-password-2026';
+const secret = crypto.randomBytes(48).toString('hex');
+const salt = crypto.randomBytes(32);
+
+test('independent administrator login issues a short-lived signed session without Supabase Auth', async () => {
+  const hash = await scrypt(password, salt, 64, { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 });
+  process.env.ADMIN_AUTH_JWT_SECRET = secret;
+  process.env.ADMIN_AUTH_USERS = JSON.stringify([{
+    email, adminId, enabled: true,
+    passwordHash: 'scrypt$32768$8$1$' + salt.toString('hex') + '$' + hash.toString('hex'),
+  }]);
+  const app = express();
+  app.use(express.json());
+  app.use('/admin-auth', require('../src/routes/adminAuth'));
+  const login = await request(app).post('/admin-auth/login').send({ email, password });
+  assert.equal(login.status, 200);
+  assert.equal(login.body.tokenType, 'Bearer');
+  assert.equal(login.body.expiresIn, 7200);
+  assert.equal(login.body.admin.email, email);
+  assert.ok(login.body.accessToken);
+  const session = await request(app).get('/admin-auth/session').set('Authorization', 'Bearer ' + login.body.accessToken);
+  assert.equal(session.status, 200);
+  assert.equal(session.body.authenticated, true);
+  assert.equal(session.body.admin.email, email);
+});
+
+test('independent administrator login rejects invalid credentials and tampered tokens', async () => {
+  const previousAdminOnly = process.env.ADMIN_AUTH_ONLY;
+  process.env.ADMIN_AUTH_ONLY = 'true';
+  const app = express();
+  app.use(express.json());
+  app.use('/admin-auth', require('../src/routes/adminAuth'));
+  const bad = await request(app).post('/admin-auth/login').send({ email, password: 'incorrect-password-value' });
+  assert.equal(bad.status, 401);
+  const auth = require('../src/middleware/requireAdminSession');
+  const now = Math.floor(Date.now() / 1000);
+  const token = auth.signAdminToken({
+    iss: auth.ADMIN_AUTH_ISSUER, aud: auth.ADMIN_AUTH_AUDIENCE,
+    sub: adminId, email, iat: now, exp: now + 60, jti: 'tamper-test',
+  }, auth.adminAuthSecret());
+  const invalid = await request(app).get('/admin-auth/session').set('Authorization', 'Bearer ' + token + 'x');
+  assert.equal(invalid.status, 401);
+  const expired = auth.signAdminToken({
+    iss: auth.ADMIN_AUTH_ISSUER, aud: auth.ADMIN_AUTH_AUDIENCE,
+    sub: adminId, email, iat: now - 3600, exp: now - 1, jti: 'expired-test',
+  }, auth.adminAuthSecret());
+  assert.equal(auth.verify(expired), null);
+  if (previousAdminOnly === undefined) delete process.env.ADMIN_AUTH_ONLY; else process.env.ADMIN_AUTH_ONLY = previousAdminOnly;
+});
+
+test('disabled administrator accounts invalidate previously issued sessions', () => {
+  const auth = require('../src/middleware/requireAdminSession');
+  const now = Math.floor(Date.now() / 1000);
+  const token = auth.signAdminToken({
+    iss: auth.ADMIN_AUTH_ISSUER, aud: auth.ADMIN_AUTH_AUDIENCE,
+    sub: adminId, email, iat: now, exp: now + 60, jti: 'disabled-test',
+  }, auth.adminAuthSecret());
+  process.env.ADMIN_AUTH_USERS = JSON.stringify([{ email, adminId, enabled: false }]);
+  assert.equal(auth.verify(token), null);
+});
+
+test('ADMIN_AUTH_ONLY rejects legacy or missing bearer sessions after rollout', () => {
+  const previous = process.env.ADMIN_AUTH_ONLY;
+  process.env.ADMIN_AUTH_ONLY = 'true';
+  const auth = require('../src/middleware/requireAdminSession');
+  let status = null; let payload = null; let passed = false;
+  const req = { headers: {} };
+  const res = { status(code) { status = code; return this; }, json(body) { payload = body; return this; } };
+  auth.requireAdminSession(req, res, () => { passed = true; });
+  assert.equal(status, 401);
+  assert.equal(payload.error, 'Valid independent administrator session required');
+  assert.equal(passed, false);
+  if (previous === undefined) delete process.env.ADMIN_AUTH_ONLY; else process.env.ADMIN_AUTH_ONLY = previous;
+});

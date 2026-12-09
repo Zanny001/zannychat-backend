@@ -4,6 +4,7 @@ const cors = require('cors');
 const { createCorsOptions } = require('./config/corsOptions');
 const { requestObservability } = require('./middleware/requestObservability');
 
+const adminAuthRouter = require('./routes/adminAuth');
 const healthRouter = require('./routes/health');
 const clientDiagnosticsRouter = require('./routes/clientDiagnostics');
 const conversationsRouter = require('./routes/conversations');
@@ -261,6 +262,7 @@ app.get('/', (req, res) => {
   res.json({ service: 'zannychat-backend', status: 'ok', health: '/health', liveness: '/health/live', readiness: '/health/ready' });
 });
 
+app.use('/admin-auth', adminAuthRouter);
 app.use('/health', healthRouter);
 app.use('/diagnostics', clientDiagnosticsRouter);
 app.use('/conversations', conversationsRouter);

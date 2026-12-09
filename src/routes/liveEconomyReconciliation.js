@@ -1,5 +1,5 @@
 const express = require('express');
-const { requireAuth } = require('../middleware/requireAuth');
+const { requireAdminSession } = require('../middleware/requireAdminSession');
 const { makeLimiter } = require('../middleware/rateLimit');
 const { supabaseAdmin } = require('../config/supabaseAdmin');
 
@@ -10,7 +10,7 @@ function economyAdminIds() {
     .split(',').map((value) => value.trim().toLowerCase()).filter(Boolean));
 }
 
-router.use(requireAuth, makeLimiter({
+router.use(requireAdminSession, makeLimiter({
   windowMs: 60 * 1000,
   max: 10,
   error: 'LIVE economy reconciliation requests are rate-limited.',

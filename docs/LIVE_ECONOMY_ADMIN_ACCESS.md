@@ -1,54 +1,37 @@
-# LIVE economy administration access
+# LIVE economy administrator authorization
 
-The LIVE Sparks catalogue, reward-policy, and economy-reconciliation screens are
-restricted to accounts explicitly listed in the backend environment variable
-`LIVE_ECONOMY_ADMIN_USER_IDS`. The frontend only displays these tools after the
-backend confirms access; hiding the screen is not the security boundary.
+The LIVE Sparks catalogue, reward-policy, and economy-reconciliation APIs require an independent administrator session AND an explicit backend allowlist entry. The login credentials are not the Supabase login used by the ZannyChat app.
 
-## Find the correct Supabase Auth user UUID
+## Existing audit actor UUID
 
-1. Open the ZannyChat Supabase project dashboard and select **SQL Editor**.
-2. Run this query after replacing the email with the email used to sign in to
-   the ZannyChat account that should administer the LIVE economy:
+The database audit RPCs record an internal UUID in the admin_id / created_by fields. This UUID is an audit actor reference only; it is not used to authenticate the administrator.
 
-   ```sql
-   select id
-   from auth.users
-   where lower(email) = lower('YOUR_ZANNYCHAT_LOGIN_EMAIL');
-   ```
+1. Open the ZannyChat Supabase project dashboard and select SQL Editor.
+2. Run the following query for the existing account UUID that is already authorized for LIVE economy administration:
 
-3. Confirm that the returned account is yours. Copy the UUID from the `id`
-   column. Do not use a username, display name, email address, or the literal
-   word `true`.
+```sql
+select id from auth.users where lower(email) = lower('YOUR_EXISTING_ZANNYCHAT_ACCOUNT_EMAIL');
+```
 
-## Enable catalogue and reward-policy administration
+3. Confirm that this is the intended audit actor UUID. Do not use a display name or email as the UUID.
 
-In Render, open the ZannyChat backend service and add:
+## Backend environment
 
-- Key: `LIVE_ECONOMY_ADMIN_USER_IDS`
-- Value: the exact Supabase Auth UUID returned above.
+Keep LIVE_ECONOMY_ADMIN_USER_IDS as a comma-separated list of UUIDs for authorized audit actors. The existing authorized UUID can remain in this list. This is a second authorization check, not a login mechanism.
 
-For more than one trusted operator, use a comma-separated list of UUIDs. Keep
-this list limited to named operators who need access. The server verifies the
-signed-in user's Supabase ID against this allowlist on every admin request.
+Configure the independent credentials described in docs/INDEPENDENT_ADMIN_AUTH.md:
 
-After saving the environment variable and the service redeploys, sign in to
-ZannyChat with that same account. The restricted LIVE economy tools should then
-appear in LIVE settings. The Sparks catalogue screen can create inactive drafts
-and activate a package only after a separate confirmation.
+- ADMIN_AUTH_JWT_SECRET: a strong random signing secret.
+- ADMIN_AUTH_USERS: JSON records containing a dedicated admin email, the existing audit actor UUID, and a salted scrypt password hash.
 
-## Payout review is a separate permission
+Generate the password hash locally with scripts/generate-admin-password-hash.cjs. Do not commit it or send it in chat. Store ADMIN_AUTH_JWT_SECRET and ADMIN_AUTH_USERS only in Render environment settings.
 
-Do not set `LIVE_PAYOUT_ADMIN_USER_IDS` to `true`. If payout identity review is
-needed, set it to the same kind of comma-separated Supabase Auth UUID list, but
-only after deciding which trusted operator should be allowed to review creator
-payout identities. This permission is separate from Sparks catalogue access.
+## Permission separation
+
+Do not set `LIVE_PAYOUT_ADMIN_USER_IDS` to `true`. Payout identity review is a separate permission from Sparks catalogue access and must not be granted by enabling the independent admin login. Do not activate payout transfers or creator withdrawals as part of this authentication change.
 
 ## Safety
 
-- Never put a service-role key, Google service-account JSON, or other secret in
-  either allowlist.
-- Do not grant access by guessing a user ID or by selecting an arbitrary
-  existing profile.
-- The admin screens do not enable purchases, creator withdrawals, or provider
-  transfers. Those remain controlled by their own independent backend gates.
+- Never put a service-role key, Google service-account JSON, password, password hash, or JWT signing secret in GitHub or browser-visible environment variables.
+- Disable an administrator immediately by setting enabled=false in ADMIN_AUTH_USERS and redeploying the backend.
+- Admin sessions expire after two hours. Rotating ADMIN_AUTH_JWT_SECRET invalidates all outstanding admin sessions.
