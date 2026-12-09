@@ -1,0 +1,40 @@
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const root = path.join(__dirname, '..');
+const route = fs.readFileSync(path.join(root, 'src/routes/platformAdmin.js'), 'utf8');
+const index = fs.readFileSync(path.join(root, 'src/index.js'), 'utf8');
+const envExample = fs.readFileSync(path.join(root, '.env.example'), 'utf8');
+
+test('platform admin access is independently session-authenticated, allowlisted and rate-limited', () => {
+  assert.match(route, /router\.use\(requireAdminSession, makeLimiter/);
+  assert.match(route, /PLATFORM_ADMIN_USER_IDS/);
+  assert.match(route, /router\.get\('\/access'/);
+  assert.match(route, /router\.get\('\/overview', requirePlatformAdmin/);
+  assert.match(route, /status\(403\)/);
+  assert.match(route, /status\(503\)/);
+  assert.match(route, /Cache-Control', 'no-store'/);
+  assert.match(index, /app\.use\(['"]\/admin\/platform['"], platformAdminRouter\)/);
+  assert.doesNotMatch(route, /LIVE_PAYOUT_ADMIN_USER_IDS/);
+});
+
+test('platform overview returns only bounded aggregate counts and preserves unavailable state', () => {
+  assert.match(route, /select\('id', \{ count: 'exact', head: true \}\)/);
+  assert.match(route, /countRows\('profiles'\)/);
+  assert.match(route, /countRows\('reports'\)/);
+  assert.match(route, /value: null, available: false/);
+  assert.match(route, /registeredUsers/);
+  assert.match(route, /reportsReceived/);
+  assert.match(route, /observedAt/);
+  assert.match(route, /Counts are exact database aggregates/);
+  assert.doesNotMatch(route, /\.select\('\*'/);
+  assert.doesNotMatch(route, /message.*body|email|account_number|service_role_key/i);
+});
+
+test('platform admin allowlist is documented separately from LIVE economy and payout scopes', () => {
+  assert.match(envExample, /PLATFORM_ADMIN_USER_IDS=/);
+  assert.match(envExample, /LIVE_ECONOMY_ADMIN_USER_IDS=/);
+  assert.match(envExample, /LIVE_PAYOUT_ADMIN_USER_IDS=/);
+});
