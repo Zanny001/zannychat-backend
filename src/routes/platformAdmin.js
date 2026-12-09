@@ -195,6 +195,40 @@ router.post('/live/rooms/:streamId/participants/:userId/remove', requirePlatform
   }
 });
 
+router.post('/live/rooms/:streamId/participants/:userId/restore', requirePlatformPermission('live.participants.moderate'), async (req, res) => {
+  const streamId = String(req.params.streamId || '');
+  const userId = String(req.params.userId || '');
+  const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
+  if (!UUID.test(streamId) || !UUID.test(userId) || reason.length < 5 || reason.length > 500) {
+    return res.status(400).json({ error: 'Provide a valid LIVE participant and a reason of 5–500 characters.' });
+  }
+  try {
+    const { data: stream, error: streamError } = await supabaseAdmin.from('live_streams')
+      .select('id,status').eq('id', streamId).maybeSingle();
+    if (streamError) throw streamError;
+    if (!stream || stream.status !== 'live') return res.status(404).json({ error: 'LIVE room is not active' });
+    const { data: participant, error: participantError } = await supabaseAdmin.from('live_stream_participants')
+      .select('id,role,status').eq('stream_id', streamId).eq('user_id', userId).maybeSingle();
+    if (participantError) throw participantError;
+    if (!participant || participant.status !== 'blocked') return res.status(404).json({ error: 'Blocked LIVE participant not found' });
+    if (participant.role !== 'viewer') return res.status(409).json({ error: 'A removed guest must receive a new creator invitation before returning to the stage.' });
+    await writeAuditEvent(req, { action: 'platform.live.participant.restore.requested', targetType: 'live_stream_participant',
+      targetId: participant.id, reason, outcome: 'attempted', metadata: { streamId, userId, role: participant.role } });
+    const now = new Date().toISOString();
+    const { data: restored, error: restoreError } = await supabaseAdmin.from('live_stream_participants')
+      .update({ status: 'left', left_at: now, last_seen_at: now })
+      .eq('id', participant.id).eq('status', 'blocked').select('id').maybeSingle();
+    if (restoreError) throw restoreError;
+    if (!restored) return res.status(409).json({ error: 'Participant state changed. Refresh and try again.' });
+    await writeAuditEvent(req, { action: 'platform.live.participant.restored', targetType: 'live_stream_participant',
+      targetId: participant.id, reason, metadata: { streamId, userId, role: participant.role } });
+    return res.json({ restored: true, canRequestToRejoin: true });
+  } catch (error) {
+    console.error('[platform-admin] LIVE participant restore failed:', error?.message || error);
+    return res.status(503).json({ error: 'Could not restore LIVE participant access' });
+  }
+});
+
 router.get('/live/reports', requirePlatformPermission('live.reports.read'), async (req, res) => {
   const status = typeof req.query.status === 'string' ? req.query.status : '';
   const limit = Number(req.query.limit || 25);
