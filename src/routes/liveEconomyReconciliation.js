@@ -5,9 +5,26 @@ const { supabaseAdmin } = require('../config/supabaseAdmin');
 
 const router = express.Router();
 
-function economyAdminIds() {
-  return new Set(String(process.env.LIVE_ECONOMY_ADMIN_USER_IDS || '')
-    .split(',').map((value) => value.trim().toLowerCase()).filter(Boolean));
+async function hasEconomyReadPermission(actorId) {
+  if (!supabaseAdmin || !actorId) return false;
+  const { data, error } = await supabaseAdmin.rpc('has_platform_admin_permission', {
+    p_actor_id: actorId, p_permission: 'finance.economy.read',
+  });
+  if (error) throw error;
+  return data === true;
+}
+
+async function requireEconomyReadPermission(req, res, next) {
+  try {
+    if (!supabaseAdmin) return res.status(503).json({ error: 'Finance permission service is unavailable' });
+    if (!await hasEconomyReadPermission(req.user?.id)) {
+      return res.status(403).json({ error: 'Your administrator role does not grant finance.economy.read' });
+    }
+    return next();
+  } catch (error) {
+    console.error('[live-economy-reconciliation] permission check failed:', error?.message || error);
+    return res.status(503).json({ error: 'Finance permission verification is temporarily unavailable' });
+  }
 }
 
 router.use(requireAdminSession, makeLimiter({
@@ -16,21 +33,17 @@ router.use(requireAdminSession, makeLimiter({
   error: 'LIVE economy reconciliation requests are rate-limited.',
 }));
 
-router.get('/access', (req, res) => {
-  return res.json({
-    isAdmin: economyAdminIds().has(String(req.user?.id || '').toLowerCase()),
-  });
+router.get('/access', async (req, res) => {
+  if (!supabaseAdmin) return res.status(503).json({ error: 'Finance permission service is unavailable' });
+  try {
+    return res.json({ isAdmin: await hasEconomyReadPermission(req.user?.id) });
+  } catch (error) {
+    console.error('[live-economy-reconciliation] access check failed:', error?.message || error);
+    return res.status(503).json({ error: 'Finance permission verification is temporarily unavailable' });
+  }
 });
 
-router.get('/', async (req, res) => {
-  const allowed = economyAdminIds();
-  if (allowed.size === 0) {
-    return res.status(503).json({ error: 'LIVE economy administration is not configured' });
-  }
-  if (!allowed.has(String(req.user?.id || '').toLowerCase())) {
-    return res.status(403).json({ error: 'LIVE economy administrator access is required' });
-  }
-
+router.get('/', requireEconomyReadPermission, async (req, res) => {
   try {
     const { data, error } = await supabaseAdmin.rpc('reconcile_live_economy');
     if (error) throw error;

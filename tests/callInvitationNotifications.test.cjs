@@ -108,8 +108,9 @@ test('Expo call pushes request the actionable incoming-call notification categor
   const pushClient = fs.readFileSync(path.join(__dirname, '../src/config/pushClient.js'), 'utf8');
   assert.ok(pushClient.includes("categoryId: data?.type === 'incoming_call' ? 'incoming-call' : undefined"));
   assert.ok(pushClient.includes("const isCallAlert = ['incoming_call', 'group_call_invite'].includes(data?.type)"));
-  assert.ok(pushClient.includes("sound: isCallAlert ? 'call_ring.wav' : 'default'"));
-  assert.ok(pushClient.includes("const channelId = isCallAlert ? 'calls' : isSupportAlert ? 'support' : 'default'"));
+  assert.ok(pushClient.includes("sound: isCallAlert ? 'call_ring.wav' : soundEnabled ? 'default' : null"));
+  assert.ok(pushClient.includes("const channelId = isCallAlert ? 'calls'"));
+  assert.ok(pushClient.includes("const soundEnabled = isCallAlert || (row.sound_enabled !== false && !quietNow)"));
 });
 
 test('native VoIP delivery is preferred and avoids duplicate Expo notifications', async () => {

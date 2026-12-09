@@ -97,6 +97,7 @@ jobs:
       - name: Run migration and history integrity tests
         run: |
           yarn run test:migration-reconciliation
+          yarn run test:per-user-chat-history-visibility
           yarn run test:history-deletion
           yarn run test:status-media-migration
           yarn run test:status-video-migration

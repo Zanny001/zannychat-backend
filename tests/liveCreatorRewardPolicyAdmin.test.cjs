@@ -7,16 +7,17 @@ const route = fs.readFileSync(path.join(__dirname, '../src/routes/liveCreatorRew
 const migration = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261124020000_live_creator_reward_policy_admin.sql'), 'utf8');
 const index = fs.readFileSync(path.join(__dirname, '../src/index.js'), 'utf8');
 
-test('reward policy administration is fail-closed behind a dedicated UUID allowlist', () => {
-  assert.match(route, /LIVE_ECONOMY_ADMIN_USER_IDS/);
-  assert.match(route, /allowed\.size === 0/);
-  assert.match(route, /return res\.status\(503\)/);
-  assert.match(route, /allowed\.has\(String\(req\.user\?\.id/);
+test('reward policy access is resolved through platform finance RBAC, not a duplicate UUID allowlist', () => {
+  assert.match(route, /has_platform_admin_permission/);
+  assert.match(route, /finance\.economy\.read/);
+  assert.match(route, /finance\.economy\.manage/);
+  assert.match(route, /requireRewardPolicyPermission/);
+  assert.doesNotMatch(route, /LIVE_ECONOMY_ADMIN_USER_IDS/);
   assert.match(route, /router\.get\('\/access'/);
 });
 
 test('reward policy drafts validate basis points, clearance hours and NGN minor units', () => {
-  assert.match(route, /creatorShareBps < 1 \|\| creatorShareBps > 10000/);
+  assert.match(route, /creatorShareBps !== 7500/);
   assert.match(route, /clearanceHours < 0 \|\| clearanceHours > 720/);
   assert.match(route, /minimumWithdrawalMinor <= 0/);
   assert.match(migration, /is_active, created_by\)[\s\S]*false, p_admin_id/);

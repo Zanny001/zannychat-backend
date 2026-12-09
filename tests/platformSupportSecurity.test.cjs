@@ -155,3 +155,11 @@ test('support APIs remain compatible until the guarded database migration is app
   assert.match(customerRoute, /attachments\.length === 0 && isMissingSupportRpc/);
   assert.match(customerRoute, /rpc\('reply_my_support_case', \{[\s\S]*?p_body: message,[\s\S]*?\}\)/);
 });
+
+
+test('support reply delivery reports when the customer has muted support notifications', () => {
+  const messageRoute = adminRoute.slice(adminRoute.indexOf("router.post('/support/cases/:caseId/messages'"), adminRoute.indexOf("router.get('/security/posture'"));
+  assert.match(messageRoute, /muted: Boolean\(result\?\.muted\)/);
+  const pushClient = read('src/config/pushClient.js');
+  assert.match(pushClient, /support_updates_enabled !== false/);
+});

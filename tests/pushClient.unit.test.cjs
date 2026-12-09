@@ -40,11 +40,24 @@ test('handles malformed ticket responses without claiming success', () => {
 });
 
 
-test('routes support replies to a dedicated high-priority notification channel', () => {
+test('routes support replies to a dedicated channel and honors per-device mute and sound preferences', () => {
   const fs = require('node:fs');
   const source = fs.readFileSync(require.resolve('../src/config/pushClient'), 'utf8');
-  assert.match(source, /channelId = isCallAlert \? 'calls' : isSupportAlert \? 'support' : 'default'/);
+  assert.match(source, /isSupportAlert \? \(soundEnabled \? 'support' : 'support-silent'\)/);
+  assert.match(source, /support_updates_enabled !== false/);
+  assert.match(source, /sound_enabled !== false/);
   assert.match(source, /channelId,/);
-  assert.match(source, /isCallAlert \|\| data\?\.type === 'support_reply'/);
-  assert.match(source, /sound: isCallAlert \? 'call_ring\.wav' : 'default'/);
+  assert.match(source, /isCallAlert \|\| isSupportAlert/);
+  assert.match(source, /sound: isCallAlert \? 'call_ring\.wav' : soundEnabled \? 'default' : null/);
+});
+
+test('background push sound respects account-local quiet hours and timezone', () => {
+  const fs = require('node:fs');
+  const source = fs.readFileSync(require.resolve('../src/config/pushClient'), 'utf8');
+  assert.match(source, /function isWithinQuietHours/);
+  assert.match(source, /quiet_hours_enabled/);
+  assert.match(source, /quiet_hours_start/);
+  assert.match(source, /quiet_hours_end/);
+  assert.match(source, /Intl\.DateTimeFormat/);
+  assert.match(source, /default-silent/);
 });
