@@ -43,6 +43,6 @@ test('LIVE economy admin setup keeps the audit actor separate from independent l
   assert.match(adminAccessDoc, /ADMIN_AUTH_USERS/);
   assert.match(adminAccessDoc, /comma-separated list of UUIDs/);
   assert.match(adminAccessDoc, /Do not set `LIVE_PAYOUT_ADMIN_USER_IDS` to `true`/);
-  assert.match(adminAccessDoc, /separate from Sparks catalogue access/);
+  assert.match(adminAccessDoc, /separate permission from Sparks catalogue access/);
   assert.doesNotMatch(adminAccessDoc, /service-role key.*allowlist/i);
 });
