@@ -84,14 +84,14 @@ BEGIN
     v_recipient_id := v_invite.user_id;
     v_data := jsonb_build_object('type','live_invitation','streamId',p_stream_id,'creatorId',v_stream.creator_id);
   ELSIF p_notification_type = 'guest_invitation' THEN
-    IF v_invite.invitation_type <> 'guest' OR v_invite.status <> 'accepted' OR v_invite.requested_by IS NOT NULL THEN
+    IF v_invite.invitation_type <> 'guest' OR v_invite.status <> 'accepted' OR v_invite.requested_by IS NOT NULL OR NOT v_stream.allow_guests THEN
       RAISE EXCEPTION 'Guest invitation is no longer active' USING ERRCODE = 'P0001';
     END IF;
     v_recipient_id := v_invite.user_id;
     v_data := jsonb_build_object('type','live_guest_invitation','streamId',p_stream_id,'creatorId',v_stream.creator_id);
   ELSIF p_notification_type = 'guest_request' THEN
     IF v_invite.invitation_type <> 'guest' OR v_invite.status <> 'requested'
-      OR v_invite.requested_by IS DISTINCT FROM v_invite.user_id THEN
+      OR v_invite.requested_by IS DISTINCT FROM v_invite.user_id OR NOT v_stream.allow_guests THEN
       RAISE EXCEPTION 'Guest request is no longer pending' USING ERRCODE = 'P0001';
     END IF;
     v_recipient_id := v_stream.creator_id;
@@ -149,8 +149,8 @@ BEGIN
       AND d.next_attempt_at <= now()
       AND (
         (d.notification_type = 'viewer_invitation' AND i.invitation_type = 'viewer' AND i.status = 'pending')
-        OR (d.notification_type = 'guest_invitation' AND i.invitation_type = 'guest' AND i.status = 'accepted' AND i.requested_by IS NULL)
-        OR (d.notification_type = 'guest_request' AND i.invitation_type = 'guest' AND i.status = 'requested' AND i.requested_by = i.user_id)
+        OR (d.notification_type = 'guest_invitation' AND s.allow_guests AND i.invitation_type = 'guest' AND i.status = 'accepted' AND i.requested_by IS NULL)
+        OR (d.notification_type = 'guest_request' AND s.allow_guests AND i.invitation_type = 'guest' AND i.status = 'requested' AND i.requested_by = i.user_id)
         OR (d.notification_type = 'guest_decision' AND i.invitation_type = 'guest' AND i.status IN ('accepted','declined') AND i.requested_by = i.user_id)
       )
       AND NOT EXISTS (
