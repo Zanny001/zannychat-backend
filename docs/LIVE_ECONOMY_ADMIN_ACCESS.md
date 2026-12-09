@@ -17,7 +17,7 @@ select id from auth.users where lower(email) = lower('YOUR_EXISTING_ZANNYCHAT_AC
 
 ## Backend environment
 
-Keep LIVE_ECONOMY_ADMIN_USER_IDS as a comma-separated list of authorized audit actor UUIDs. The existing authorized UUID can remain in this list. This is a second authorization check, not a login mechanism.
+Keep LIVE_ECONOMY_ADMIN_USER_IDS as a comma-separated list of UUIDs for authorized audit actors. The existing authorized UUID can remain in this list. This is a second authorization check, not a login mechanism.
 
 Configure the independent credentials described in docs/INDEPENDENT_ADMIN_AUTH.md:
 
@@ -28,7 +28,7 @@ Generate the password hash locally with scripts/generate-admin-password-hash.cjs
 
 ## Permission separation
 
-Do not set LIVE_PAYOUT_ADMIN_USER_IDS to true. Payout identity review is a separate permission and must not be granted by enabling the independent admin login. Do not activate payout transfers or creator withdrawals as part of this authentication change.
+Do not set LIVE_PAYOUT_ADMIN_USER_IDS to true. Payout identity review is a separate permission from Sparks catalogue access and must not be granted by enabling the independent admin login. Do not activate payout transfers or creator withdrawals as part of this authentication change.
 
 ## Safety
 
