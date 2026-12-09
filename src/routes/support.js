@@ -13,6 +13,10 @@ const SUPPORT_ATTACHMENT_MIME_TYPES = new Set([
   'application/vnd.ms-powerpoint','application/vnd.openxmlformats-officedocument.presentationml.presentation',
   'text/plain','text/csv',
 ]);
+function isMissingSupportRpc(error) {
+  return ['PGRST202','42883'].includes(error?.code)
+    || /could not find the function|function .* does not exist|schema cache/i.test(error?.message || '');
+}
 function validateSupportAttachments(attachments, caseId, userId) {
   if (!Array.isArray(attachments) || attachments.length > 5) return false;
   return attachments.every((item) => {
@@ -35,7 +39,7 @@ async function signSupportAttachments(messages, caseId, userId) {
       const path = typeof item?.path === 'string' ? item.path : '';
       if (!path.startsWith(caseId + '/' + userId + '/')) return { ...item, signedUrl: null };
       try {
-        const { data, error } = await supabaseAdmin.storage.from('support-attachments').createSignedUrl(path, 600);
+        const { data, error } = await supabaseAdmin.storage.from('support-attachments').createSignedUrl(path, 600, { download: true });
         return { ...item, signedUrl: error ? null : data?.signedUrl || null };
       } catch (_) {
         return { ...item, signedUrl: null };
@@ -54,9 +58,17 @@ router.get('/cases', async (req, res) => {
   }
   if (!supabaseAdmin) return res.status(503).json({ error: 'Support service is unavailable' });
   try {
-    const { data, error } = await supabaseAdmin.rpc('list_my_support_cases_v2', {
+    let { data, error } = await supabaseAdmin.rpc('list_my_support_cases_v2', {
       p_user_id: req.user.id, p_archived: archived,
     });
+    // Keep the existing Support Centre available during a rolling deployment before the new migration is applied.
+    if (error && isMissingSupportRpc(error)) {
+      if (archived) {
+        res.set('Cache-Control', 'no-store');
+        return res.json({ cases: [], archived: true, archiveUnavailable: true });
+      }
+      ({ data, error } = await supabaseAdmin.rpc('list_my_support_cases', { p_user_id: req.user.id }));
+    }
     if (error) throw error;
     res.set('Cache-Control', 'no-store');
     return res.json({ cases: data || [], archived });
@@ -144,9 +156,15 @@ router.post('/cases/:caseId/messages', async (req, res) => {
   }
   if (!supabaseAdmin) return res.status(503).json({ error: 'Support service is unavailable' });
   try {
-    const { data, error } = await supabaseAdmin.rpc('reply_my_support_case', {
+    let { data, error } = await supabaseAdmin.rpc('reply_my_support_case', {
       p_user_id: req.user.id, p_case_id: caseId, p_body: message, p_attachments: attachments,
     });
+    // Text-only replies remain compatible with the pre-migration RPC during rolling deploys.
+    if (error && attachments.length === 0 && isMissingSupportRpc(error)) {
+      ({ data, error } = await supabaseAdmin.rpc('reply_my_support_case', {
+        p_user_id: req.user.id, p_case_id: caseId, p_body: message,
+      }));
+    }
     if (error) {
       if (/closed/i.test(error.message || '')) return res.status(409).json({ error: 'This case is closed. Create a new request to continue.' });
       throw error;

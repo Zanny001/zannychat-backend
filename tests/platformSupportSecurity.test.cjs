@@ -112,10 +112,10 @@ test('support attachments are private, case-scoped, MIME-restricted and signed o
   assert.match(migration, /p_attachments jsonb default '\[\]'/);
   assert.match(migration, /jsonb_array_length\(p_attachments\)>5/);
   assert.match(migration, /v_size > 10485760/);
-  assert.match(migration, /v_mime is null or v_mime not in/);
+  assert.match(migration, /v_mime is null[\s\S]*?v_mime not in/);
   assert.match(customerRoute, /validateSupportAttachments\(attachments, caseId, req\.user\.id\)/);
   assert.match(customerRoute, /p_attachments: attachments/);
-  assert.match(customerRoute, /createSignedUrl\(path, 600\)/);
+  assert.match(customerRoute, /createSignedUrl\(path, 600, \{ download: true \}\)/);
   assert.match(adminRoute, /signAdminSupportAttachments/);
 });
 
@@ -125,6 +125,8 @@ test('support attachment storage permits only owner-scoped upload, read and clea
   assert.match(migration, /Support case owners can upload support attachments/);
   assert.match(migration, /Support case owners can read support attachments/);
   assert.match(migration, /Support case owners can delete support attachments/);
+  assert.match(migration, /can_delete_unattached_support_attachment/);
+  assert.match(migration, /m\.attachments @> jsonb_build_array/);
   assert.match(migration, /bucket_id='support-attachments'/);
   assert.match(migration, /grant execute on function public\.can_access_support_attachment\(uuid\) to authenticated/);
   assert.match(migration, /revoke all on function public\.can_access_support_attachment\(uuid\) from public,anon,authenticated/);
@@ -133,6 +135,23 @@ test('support attachment storage permits only owner-scoped upload, read and clea
 test('staff attachment links validate case and owner path segments before signing', () => {
   assert.match(adminRoute, /const \[casePath, ownerId, fileName\] = path\.split\('\/'\)/);
   assert.match(adminRoute, /casePath !== caseId/);
-  assert.match(adminRoute, /createSignedUrl\(path, 600\)/);
+  assert.match(adminRoute, /createSignedUrl\(path, 600, \{ download: true \}\)/);
   assert.match(customerRoute, /path\.startsWith\(caseId \+ '\/' \+ userId \+ '\/'\)/);
+});
+
+
+test('premium support migration is one complete transaction with three closed storage policies', () => {
+  const migration = read('supabase/migrations/20261209230000_support_auto_ack_and_case_archive.sql');
+  assert.equal((migration.match(/commit;/gi) || []).length, 1);
+  assert.equal((migration.match(/create policy /gi) || []).length, 3);
+  assert.equal((migration.match(/drop function if exists public\.list_my_support_messages/gi) || []).length, 1);
+  assert.ok(migration.includes("and name ~ '^[0-9a-f-]{36}/[0-9a-f-]{36}/[0-9a-f-]{36}_[A-Za-z0-9._-]{1,120}$'\n);"));
+});
+
+
+test('support APIs remain compatible until the guarded database migration is applied', () => {
+  assert.match(customerRoute, /isMissingSupportRpc/);
+  assert.match(customerRoute, /rpc\('list_my_support_cases', \{ p_user_id: req\.user\.id \}\)/);
+  assert.match(customerRoute, /attachments\.length === 0 && isMissingSupportRpc/);
+  assert.match(customerRoute, /rpc\('reply_my_support_case', \{[\s\S]*?p_body: message,[\s\S]*?\}\)/);
 });

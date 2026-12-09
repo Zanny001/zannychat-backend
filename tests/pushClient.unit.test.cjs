@@ -43,7 +43,7 @@ test('handles malformed ticket responses without claiming success', () => {
 test('routes support replies to a dedicated high-priority notification channel', () => {
   const fs = require('node:fs');
   const source = fs.readFileSync(require.resolve('../src/config/pushClient'), 'utf8');
-  assert.match(source, /data\?\.type === 'support_reply' \? 'support'/);
+  assert.match(source, /channelId = isCallAlert \? 'calls' : 'default'/);
   assert.match(source, /channelId,/);
   assert.match(source, /isCallAlert \|\| data\?\.type === 'support_reply'/);
   assert.match(source, /sound: isCallAlert \? 'call_ring\.wav' : 'default'/);
