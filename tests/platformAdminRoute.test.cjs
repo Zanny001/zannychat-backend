@@ -213,3 +213,21 @@ test('LIVE moderation uses only supported immutable audit outcome values', () =>
   assert.match(route, /outcome: 'success'.*stage: 'requested'/);
   assert.match(route, /outcome: 'failure'.*mediaDisconnected: false/);
 });
+
+
+test('whole-room LIVE termination is super-admin scoped, reason-required, audited and cleanup-retryable', () => {
+  assert.match(route, /router\.post\('\\/live\\/rooms\\/:streamId\\/terminate', requirePlatformPermission\('live\.rooms\.terminate'\)/);
+  assert.match(route, /stopAdminRoomReplays\(streamId\)/);
+  assert.match(route, /deleteLiveKitRoom\(stream\.room_name\)/);
+  assert.match(route, /end_live_stream/);
+  assert.match(route, /Promise\.allSettled/);
+  assert.match(route, /cleanupPending: true/);
+  assert.match(route, /platform\.live\.room\.termination\.requested/);
+  assert.match(route, /platform\.live\.room\.terminated/);
+  assert.match(route, /outcome: 'failure'/);
+  assert.match(route, /reason\.length < 5/);
+  assert.doesNotMatch(route, /LIVE_PAYOUT_ADMIN_USER_IDS/);
+  const migration = fs.readFileSync(path.join(root, 'supabase/migrations/20261209173000_live_room_admin_termination_permission.sql'), 'utf8');
+  assert.match(migration, /'super_admin','live\.rooms\.terminate'/);
+  assert.doesNotMatch(migration, /trust_safety/);
+});
