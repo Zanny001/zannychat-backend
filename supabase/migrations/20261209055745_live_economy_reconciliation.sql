@@ -5,7 +5,7 @@ BEGIN;
 CREATE OR REPLACE FUNCTION public.reconcile_live_economy()
 RETURNS jsonb
 LANGUAGE plpgsql
-SECURITY DEFINER
+SECURITY INVOKER
 SET search_path TO 'pg_catalog', 'public'
 AS $function$
 DECLARE
