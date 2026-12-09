@@ -6,6 +6,7 @@ const assert = require('node:assert/strict');
 const migration = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261124030000_live_spark_catalogue_admin.sql'), 'utf8');
 const route = fs.readFileSync(path.join(__dirname, '../src/routes/liveSparkCatalogueAdmin.js'), 'utf8');
 const index = fs.readFileSync(path.join(__dirname, '../src/index.js'), 'utf8');
+const adminAccessDoc = fs.readFileSync(path.join(__dirname, '../docs/LIVE_ECONOMY_ADMIN_ACCESS.md'), 'utf8');
 
 test('Sparks catalogue drafts are provider-specific, NGN-only and inactive by default', () => {
   assert.match(migration, /CREATE OR REPLACE FUNCTION public\.create_live_spark_package_draft/);
@@ -31,4 +32,14 @@ test('catalogue admin API is allowlisted, rate-limited and requires explicit sta
   assert.match(route, /create_live_spark_package_draft/);
   assert.match(route, /set_live_spark_package_active/);
   assert.match(index, /app\.use\('\/live\/admin\/spark-catalogue'/);
+});
+
+
+test('LIVE economy admin setup requires an exact Supabase Auth UUID and keeps payout review separate', () => {
+  assert.match(adminAccessDoc, /select id[\s\S]*from auth\.users/);
+  assert.match(adminAccessDoc, /LIVE_ECONOMY_ADMIN_USER_IDS/);
+  assert.match(adminAccessDoc, /comma-separated list of UUIDs/);
+  assert.match(adminAccessDoc, /Do not set `LIVE_PAYOUT_ADMIN_USER_IDS` to `true`/);
+  assert.match(adminAccessDoc, /separate from Sparks catalogue access/);
+  assert.doesNotMatch(adminAccessDoc, /service-role key.*allowlist/i);
 });
