@@ -77,6 +77,7 @@ jobs:
         run: |
           yarn run test:call-signaling
           yarn run test:group-calls
+          yarn run test:call-quality-telemetry
 
       - name: Run LIVE and replay tests
         run: |
