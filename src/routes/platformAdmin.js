@@ -66,21 +66,18 @@ router.use(requireAdminSession, makeLimiter({
 router.get('/access', async (req, res) => {
   const actorId = String(req.user?.id || '').toLowerCase();
   try {
-    let isAdmin = false;
-    if (supabaseAdmin) {
-      const { data, error } = await supabaseAdmin.rpc('has_platform_admin_permission', {
-        p_actor_id: actorId, p_permission: 'platform.overview.read',
-      });
-      if (error) throw error;
-      isAdmin = data === true;
-    }
+    if (!supabaseAdmin) throw new Error('Platform permission service is unavailable');
+    const { data, error } = await supabaseAdmin.rpc('list_platform_admin_permissions', { p_actor_id: actorId });
+    if (error) throw error;
+    const permissions = (data || []).map((item) => item.permission_key).filter((value) => typeof value === 'string');
+    const isAdmin = permissions.includes('platform.overview.read');
     await writeAuditEvent(req, {
       action: 'platform.access.check',
       targetType: 'platform_admin_access',
       outcome: isAdmin ? 'success' : 'denied',
-      metadata: { rolePermissionGranted: isAdmin },
+      metadata: { permissionsCount: permissions.length, rolePermissionGranted: isAdmin },
     });
-    return res.json({ isAdmin });
+    return res.json({ isAdmin, permissions });
   } catch (error) {
     console.error('[platform-admin] access audit failed:', error?.message || error);
     return res.status(503).json({ error: 'Platform access verification is temporarily unavailable' });
