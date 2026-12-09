@@ -6,6 +6,7 @@ const { requestObservability } = require('./middleware/requestObservability');
 
 const adminAuthRouter = require('./routes/adminAuth');
 const platformAdminRouter = require('./routes/platformAdmin').router;
+const platformSafetyAdminRouter = require('./routes/platformSafetyAdmin').router;
 const healthRouter = require('./routes/health');
 const clientDiagnosticsRouter = require('./routes/clientDiagnostics');
 const conversationsRouter = require('./routes/conversations');
@@ -264,6 +265,7 @@ app.get('/', (req, res) => {
 });
 
 app.use('/admin-auth', adminAuthRouter);
+app.use('/admin/platform/safety', platformSafetyAdminRouter);
 app.use('/admin/platform', platformAdminRouter);
 app.use('/health', healthRouter);
 app.use('/diagnostics', clientDiagnosticsRouter);
