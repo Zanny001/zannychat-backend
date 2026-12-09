@@ -38,3 +38,15 @@ test('platform admin allowlist is documented separately from LIVE economy and pa
   assert.match(envExample, /LIVE_ECONOMY_ADMIN_USER_IDS=/);
   assert.match(envExample, /LIVE_PAYOUT_ADMIN_USER_IDS=/);
 });
+
+test('platform user directory is paginated, allowlisted and excludes private profile fields', () => {
+  assert.match(route, /router\.get\('\/users', requirePlatformAdmin/);
+  assert.match(route, /req\.query\.q/);
+  assert.match(route, /query\.length < 2/);
+  assert.match(route, /limit > 50/);
+  assert.match(route, /offset > 10000/);
+  assert.match(route, /select\('id,name,username,avatar_color,online,created_at'/);
+  assert.match(route, /\.range\(offset, offset \+ limit - 1\)/);
+  assert.doesNotMatch(route, /select\('\*'/);
+  assert.doesNotMatch(route, /email|status text|avatar_url|message_id|reason/i);
+});
