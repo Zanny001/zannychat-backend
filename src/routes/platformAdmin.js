@@ -432,6 +432,24 @@ router.post('/support/cases/:caseId/messages', requirePlatformPermission('suppor
 });
 
 
+router.get('/analytics', requirePlatformPermission('platform.analytics.read'), async (req, res) => {
+  const parsedDays = Number.parseInt(String(req.query.days || '7'), 10);
+  const days = Number.isInteger(parsedDays) ? Math.max(1, Math.min(parsedDays, 30)) : 7;
+  try {
+    const { data, error } = await supabaseAdmin.rpc('list_admin_platform_analytics', { p_days: days });
+    if (error) throw error;
+    await writeAuditEvent(req, {
+      action: 'platform.analytics.read',
+      targetType: 'platform_analytics',
+      metadata: { days },
+    });
+    return res.json({ analytics: data || null, days, observedAt: new Date().toISOString() });
+  } catch (error) {
+    console.error('[platform-admin] platform analytics failed:', error?.message || error);
+    return res.status(503).json({ error: 'Platform analytics are temporarily unavailable' });
+  }
+});
+
 router.get('/calls/quality', requirePlatformPermission('calls.read'), async (req, res) => {
   const parsedDays = Number.parseInt(String(req.query.days || '7'), 10);
   const days = Number.isInteger(parsedDays) ? Math.max(1, Math.min(parsedDays, 30)) : 7;
