@@ -1,0 +1,74 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const root = path.resolve(__dirname, '..');
+const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
+const customerRoute = read('src/routes/support.js');
+const adminRoute = read('src/routes/platformAdmin.js');
+const baseMigration = read('supabase/migrations/20261209165500_platform_support_case_management.sql');
+const assigneeMigration = read('supabase/migrations/20261209165600_support_assignee_directory.sql');
+const timelineMigration = read('supabase/migrations/20261209165700_support_case_timeline.sql');
+const retentionMigration = read('supabase/migrations/20261209165800_support_message_author_retention.sql');
+const metricsMigration = read('supabase/migrations/20261209165900_support_response_metrics.sql');
+const migrations = [baseMigration, assigneeMigration, timelineMigration, retentionMigration, metricsMigration].join('\n');
+
+test('customer support APIs require authentication, bind ownership to the verified actor and rate-limit intake', () => {
+  assert.match(customerRoute, /router\.use\(requireAuth,/);
+  assert.match(customerRoute, /windowMs: 60 \* 1000, max: 30/);
+  assert.match(customerRoute, /windowMs: 60 \* 60 \* 1000, max: 5/);
+  assert.match(customerRoute, /p_user_id: req\.user\.id/);
+  assert.match(customerRoute, /p_case_id: caseId/);
+  assert.doesNotMatch(customerRoute, /p_user_id:\s*req\.body/);
+  assert.doesNotMatch(customerRoute, /req\.body\.(userId|user_id)/);
+});
+
+test('customer case reads and replies enforce ownership and hide internal staff notes', () => {
+  assert.match(baseMigration, /function public\.get_my_support_case\(p_user_id uuid,p_case_id uuid\)/);
+  assert.match(baseMigration, /where c\.user_id=p_user_id and c\.id=p_case_id/);
+  assert.match(baseMigration, /function public\.list_my_support_messages\(p_user_id uuid,p_case_id uuid\)/);
+  assert.match(baseMigration, /c\.user_id=p_user_id and m\.internal_note=false/);
+  assert.match(baseMigration, /function public\.reply_my_support_case\(p_user_id uuid,p_case_id uuid,p_body text\)/);
+  assert.match(baseMigration, /where c\.id=p_case_id and c\.user_id=p_user_id for update/);
+  assert.match(baseMigration, /if v_case\.status='closed' then raise exception/);
+  assert.match(baseMigration, /author_type,author_id,body\) values\(p_case_id,'user',p_user_id/);
+});
+
+test('staff support actions are permission-gated, reasoned and audited', () => {
+  assert.match(adminRoute, /router\.get\('\/support\/cases', requirePlatformPermission\('support\.read'\)/);
+  assert.match(adminRoute, /router\.get\('\/support\/cases\/:caseId', requirePlatformPermission\('support\.read'\)/);
+  assert.match(adminRoute, /router\.patch\('\/support\/cases\/:caseId', requirePlatformPermission\('support\.manage'\)/);
+  assert.match(adminRoute, /router\.post\('\/support\/cases\/:caseId\/messages', requirePlatformPermission\('support\.manage'\)/);
+  assert.match(adminRoute, /p_actor_id: req\.user\.id/);
+  assert.match(adminRoute, /reason\.length < 5/);
+  assert.match(baseMigration, /s\.enabled=true and s\.role_key in \('support_agent','super_admin'\)/);
+  assert.match(baseMigration, /record_admin_audit_event\(p_actor_id,'platform\.support\.case\.updated'/);
+  assert.match(metricsMigration, /record_admin_audit_event\(p_actor_id,case when coalesce\(p_internal_note,false\)/);
+});
+
+test('staff internal notes never trigger customer push and public replies do', () => {
+  const messageRoute = adminRoute.slice(adminRoute.indexOf("router.post('/support/cases/:caseId/messages'"), adminRoute.indexOf("router.get('/security/posture'"));
+  assert.match(messageRoute, /p_internal_note: internalNote/);
+  assert.match(messageRoute, /if \(!internalNote\)/);
+  assert.match(messageRoute, /sendPushToUser/);
+  assert.match(messageRoute, /skipped: internalNote/);
+  assert.match(metricsMigration, /case when coalesce\(p_internal_note,false\) then status else 'waiting_on_user' end/);
+  assert.match(metricsMigration, /first_staff_response_at=case when coalesce\(p_internal_note,false\) then first_staff_response_at/);
+});
+
+test('support records are private, RLS-enabled and service-role-only', () => {
+  for (const table of ['platform_support_cases','platform_support_messages','platform_support_events']) {
+    assert.ok(baseMigration.includes('alter table private.' + table + ' enable row level security'));
+  }
+  assert.match(baseMigration, /revoke all on table private\.platform_support_cases,private\.platform_support_messages,private\.platform_support_events from public,anon,authenticated,service_role/);
+  assert.match(baseMigration, /grant select,insert,update,delete on table private\.platform_support_cases,private\.platform_support_messages,private\.platform_support_events to service_role/);
+  for (const fn of ['create_support_case','list_my_support_cases','get_my_support_case','list_my_support_messages','reply_my_support_case','list_admin_support_cases','get_admin_support_case','list_admin_support_messages','update_admin_support_case']) {
+    assert.match(migrations, new RegExp('grant execute on function public\\.' + fn + '\\('));
+  }
+  for (const fn of ['list_support_assignees','list_admin_support_events','add_admin_support_message','list_admin_support_metrics']) {
+    assert.match(migrations, new RegExp('grant execute on function public\\.' + fn + '\\('));
+    assert.match(migrations, new RegExp('revoke all on function public\\.' + fn + '\\('));
+  }
+  assert.match(retentionMigration, /on delete set null/);
+});
