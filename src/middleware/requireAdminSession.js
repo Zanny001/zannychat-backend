@@ -1,4 +1,5 @@
 const crypto = require('node:crypto');
+const { requireAuth } = require('./requireAuth');
 
 const ISSUER = 'zannychat-admin';
 const AUDIENCE = 'zannychat-admin-api';
@@ -54,9 +55,20 @@ function requireAdminSession(req, res, next) {
   const header = req.headers.authorization || '';
   const token = header.startsWith('Bearer ') ? header.slice(7) : null;
   const admin = verify(token);
-  if (!admin) return res.status(401).json({ error: 'Valid independent administrator session required' });
-  req.user = { id: admin.id, email: admin.email };
-  req.admin = admin;
-  return next();
+  if (admin) {
+    req.user = { id: admin.id, email: admin.email };
+    req.admin = admin;
+    return next();
+  }
+  // Transitional compatibility: keep existing Supabase-authenticated staff
+  // access until the independent dashboard is deployed. Set ADMIN_AUTH_ONLY=true
+  // after the new dashboard login has been verified to disable this path.
+  if (String(process.env.ADMIN_AUTH_ONLY || '').trim().toLowerCase() === 'true') {
+    return res.status(401).json({ error: 'Valid independent administrator session required' });
+  }
+  return requireAuth(req, res, () => {
+    req.admin = { id: req.user.id, email: req.user.email || null, role: 'legacy-transition' };
+    return next();
+  });
 }
 module.exports = { requireAdminSession, configuredAdmins, signAdminToken: sign, adminAuthSecret: secret, ADMIN_AUTH_ISSUER: ISSUER, ADMIN_AUTH_AUDIENCE: AUDIENCE };
