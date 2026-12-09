@@ -33,7 +33,7 @@ router.post('/login', loginLimiter, async (req, res) => {
   if (!adminAuthSecret()) return res.status(503).json({ error: 'Independent administrator authentication is not configured' });
   const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
   const password = typeof req.body?.password === 'string' ? req.body.password : '';
-  if (!email || email.length > 254 || password.length > 256) return res.status(400).json({ error: 'Enter a valid administrator email and password' });
+  if (!email || email.length > 254 || password.length < 16 || password.length > 256) return res.status(400).json({ error: 'Enter a valid administrator email and password' });
   const admins = configuredAdmins();
   const admin = admins.find((entry) => entry.email.toLowerCase() === email);
   // Run a scrypt operation for unknown users too, reducing account-enumeration timing differences.
