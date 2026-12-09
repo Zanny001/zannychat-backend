@@ -81,6 +81,7 @@ jobs:
           yarn run test:platform-safety-admin
           yarn run test:platform-analytics
           yarn run test:platform-security-posture
+          yarn run test:admin-session-activity
 
       - name: Run LIVE and replay tests
         run: |
