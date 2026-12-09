@@ -25,7 +25,7 @@ concurrency:
 jobs:
   apply:
     name: Apply exactly one reviewed LIVE economy migration
-    if: (github.event_name == 'push' && contains(github.event.head_commit.message, 'fix(db): use Supabase-generated migration version')) || inputs.confirm_production_apply == true
+    if: (github.event_name == 'push' && contains(github.event.head_commit.message, 'fix(db): use Supabase-generated migration version')) || (github.event_name == 'workflow_dispatch' && inputs.confirm_production_apply == true)
     runs-on: ubuntu-latest
     environment: production
     env:
