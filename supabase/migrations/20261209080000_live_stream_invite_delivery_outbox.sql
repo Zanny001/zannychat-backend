@@ -69,6 +69,10 @@ BEGIN
     RAISE EXCEPTION 'LIVE invitation no longer exists' USING ERRCODE = 'P0001';
   END IF;
 
+  IF v_invite.invited_by IS DISTINCT FROM v_stream.creator_id THEN
+    RAISE EXCEPTION 'LIVE invitation creator does not match the stream' USING ERRCODE = '42501';
+  END IF;
+
   IF EXISTS (
     SELECT 1 FROM public.blocked_users b
     WHERE (b.blocker_id = v_stream.creator_id AND b.blocked_id = p_invited_user_id)
@@ -78,7 +82,7 @@ BEGIN
   END IF;
 
   IF p_notification_type = 'viewer_invitation' THEN
-    IF v_invite.invitation_type <> 'viewer' OR v_invite.status <> 'pending' THEN
+    IF v_stream.visibility <> 'private' OR v_invite.invitation_type <> 'viewer' OR v_invite.status <> 'pending' THEN
       RAISE EXCEPTION 'Viewer invitation is no longer pending' USING ERRCODE = 'P0001';
     END IF;
     v_recipient_id := v_invite.user_id;
@@ -143,6 +147,7 @@ BEGIN
       ON i.stream_id = d.stream_id
      AND i.user_id = d.invited_user_id
      AND i.updated_at = d.invitation_updated_at
+     AND i.invited_by = (SELECT creator_id FROM public.live_streams WHERE id = d.stream_id)
     JOIN public.live_streams s ON s.id = d.stream_id
     WHERE s.status = 'live'
       AND d.attempts < 5
