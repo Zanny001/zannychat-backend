@@ -71,4 +71,4 @@ function requireAdminSession(req, res, next) {
     return next();
   });
 }
-module.exports = { requireAdminSession, configuredAdmins, signAdminToken: sign, adminAuthSecret: secret, ADMIN_AUTH_ISSUER: ISSUER, ADMIN_AUTH_AUDIENCE: AUDIENCE };
+module.exports = { requireAdminSession, configuredAdmins, signAdminToken: sign, verify, adminAuthSecret: secret, ADMIN_AUTH_ISSUER: ISSUER, ADMIN_AUTH_AUDIENCE: AUDIENCE };
