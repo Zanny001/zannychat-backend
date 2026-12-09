@@ -57,22 +57,3 @@ router.get('/session', sessionLimiter, (req, res) => {
 });
 
 module.exports = router;
- + 'a'.repeat(64) + '$' + 'b'.repeat(128);
-  const valid = await verifyPassword(password, admin?.passwordHash || dummy);
-  if (!admin || !valid) return res.status(401).json({ error: 'Email or password is incorrect' });
-  const now = Math.floor(Date.now() / 1000);
-  const expiresIn = 60 * 60 * 2;
-  const token = signAdminToken({
-    iss: ADMIN_AUTH_ISSUER, aud: ADMIN_AUTH_AUDIENCE, sub: admin.adminId,
-    email: admin.email, role: 'admin', iat: now, exp: now + expiresIn,
-    jti: crypto.randomUUID(),
-  }, adminAuthSecret());
-  return res.json({ accessToken: token, tokenType: 'Bearer', expiresIn, admin: { email: admin.email, role: 'admin' } });
-});
-
-router.get('/session', sessionLimiter, (req, res) => {
-  const { requireAdminSession } = require('../middleware/requireAdminSession');
-  return requireAdminSession(req, res, () => res.json({ authenticated: true, admin: { email: req.admin.email, role: 'admin' } }));
-});
-
-module.exports = router;
