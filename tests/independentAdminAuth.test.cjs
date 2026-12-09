@@ -1,4 +1,5 @@
 const test = require('node:test');
+const fs = require('node:fs');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const { promisify } = require('node:util');
@@ -81,4 +82,21 @@ test('ADMIN_AUTH_ONLY rejects legacy or missing bearer sessions after rollout', 
   assert.equal(payload.error, 'Valid independent administrator session required');
   assert.equal(passed, false);
   if (previous === undefined) delete process.env.ADMIN_AUTH_ONLY; else process.env.ADMIN_AUTH_ONLY = previous;
+});
+
+
+test('independent LIVE admin routers are mounted before general Supabase-authenticated LIVE routers', () => {
+  const source = fs.readFileSync(require.resolve('../src/index.js'), 'utf8');
+  const generalLiveMount = source.indexOf("app.use('/live', liveEventsRouter)");
+  assert.notEqual(generalLiveMount, -1, 'general LIVE router mount must exist');
+  for (const mount of [
+    "app.use('/live/admin/payout-review', liveCreatorPayoutReviewRouter)",
+    "app.use('/live/admin/reward-policy', liveCreatorRewardPolicyRouter)",
+    "app.use('/live/admin/spark-catalogue', liveSparkCatalogueAdminRouter)",
+    "app.use('/live/admin/economy-reconciliation', liveEconomyReconciliationRouter)",
+  ]) {
+    const adminMount = source.indexOf(mount);
+    assert.notEqual(adminMount, -1, 'admin LIVE router mount must exist: ' + mount);
+    assert.ok(adminMount < generalLiveMount, 'admin LIVE routes must precede general /live middleware: ' + mount);
+  }
 });
