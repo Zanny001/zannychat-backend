@@ -145,3 +145,11 @@ test('premium support migration is one complete transaction with three closed st
   assert.equal((migration.match(/drop function if exists public\.list_my_support_messages/gi) || []).length, 1);
   assert.ok(migration.includes("and name ~ '^[0-9a-f-]{36}/[0-9a-f-]{36}/[0-9a-f-]{36}_[A-Za-z0-9._-]{1,120}$'\n);"));
 });
+
+
+test('support APIs remain compatible until the guarded database migration is applied', () => {
+  assert.match(customerRoute, /isMissingSupportRpc/);
+  assert.match(customerRoute, /rpc\('list_my_support_cases', \{ p_user_id: req\.user\.id \}\)/);
+  assert.match(customerRoute, /attachments\.length === 0 && isMissingSupportRpc/);
+  assert.match(customerRoute, /rpc\('reply_my_support_case', \{[\s\S]*?p_body: message,[\s\S]*?\}\)/);
+});
