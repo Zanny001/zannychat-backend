@@ -6,6 +6,45 @@ const { supabaseAdmin } = require('../config/supabaseAdmin');
 const router = express.Router();
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const CATEGORIES = new Set(['account','billing','live','calls','privacy','bug','other']);
+const SUPPORT_ATTACHMENT_MIME_TYPES = new Set([
+  'image/jpeg','image/png','image/webp','application/pdf',
+  'application/msword','application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.ms-excel','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.ms-powerpoint','application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  'text/plain','text/csv',
+]);
+function validateSupportAttachments(attachments, caseId, userId) {
+  if (!Array.isArray(attachments) || attachments.length > 5) return false;
+  return attachments.every((item) => {
+    const path = typeof item?.path === 'string' ? item.path : '';
+    const name = typeof item?.name === 'string' ? item.name : '';
+    const mimeType = typeof item?.mimeType === 'string' ? item.mimeType.toLowerCase() : '';
+    const size = Number(item?.size);
+    const expectedPrefix = caseId + '/' + userId + '/';
+    return path.startsWith(expectedPrefix)
+      && /^[0-9a-f-]{36}_[A-Za-z0-9._-]{1,120}$/.test(path.slice(expectedPrefix.length))
+      && name.length >= 1 && name.length <= 120
+      && SUPPORT_ATTACHMENT_MIME_TYPES.has(mimeType)
+      && Number.isSafeInteger(size) && size >= 1 && size <= 10485760;
+  });
+}
+async function signSupportAttachments(messages, caseId, userId) {
+  return Promise.all((messages || []).map(async (message) => {
+    const attachments = Array.isArray(message.attachments) ? message.attachments : [];
+    const signed = await Promise.all(attachments.map(async (item) => {
+      const path = typeof item?.path === 'string' ? item.path : '';
+      if (!path.startsWith(caseId + '/' + userId + '/')) return { ...item, signedUrl: null };
+      try {
+        const { data, error } = await supabaseAdmin.storage.from('support-attachments').createSignedUrl(path, 600);
+        return { ...item, signedUrl: error ? null : data?.signedUrl || null };
+      } catch (_) {
+        return { ...item, signedUrl: null };
+      }
+    }));
+    return { ...message, attachments: signed };
+  }));
+}
+
 router.use(requireAuth, makeLimiter({ windowMs: 60 * 1000, max: 30, error: 'Support requests are rate-limited. Please wait before retrying.' }));
 
 router.get('/cases', async (req, res) => {
@@ -88,7 +127,7 @@ router.get('/cases/:caseId', async (req, res) => {
     if (messageError) throw messageError;
     if (!cases?.[0]) return res.status(404).json({ error: 'Support case not found' });
     res.set('Cache-Control', 'no-store');
-    return res.json({ case: cases[0], messages: messages || [] });
+    return res.json({ case: cases[0], messages: await signSupportAttachments(messages || [], caseId, req.user.id) });
   } catch (error) {
     console.error('[support] case detail failed:', error?.message || error);
     return res.status(503).json({ error: 'Could not load this support request' });
@@ -98,13 +137,15 @@ router.get('/cases/:caseId', async (req, res) => {
 router.post('/cases/:caseId/messages', async (req, res) => {
   const caseId = String(req.params.caseId || '');
   const message = typeof req.body?.message === 'string' ? req.body.message.trim() : '';
-  if (!UUID.test(caseId) || message.length < 1 || message.length > 5000) {
-    return res.status(400).json({ error: 'Provide a valid case and message (1–5000 characters).' });
+  const attachments = req.body?.attachments === undefined ? [] : req.body.attachments;
+  if (!UUID.test(caseId) || message.length < 1 || message.length > 5000
+      || !validateSupportAttachments(attachments, caseId, req.user.id)) {
+    return res.status(400).json({ error: 'Provide a valid case, message and up to five supported attachments (10 MiB each).' });
   }
   if (!supabaseAdmin) return res.status(503).json({ error: 'Support service is unavailable' });
   try {
     const { data, error } = await supabaseAdmin.rpc('reply_my_support_case', {
-      p_user_id: req.user.id, p_case_id: caseId, p_body: message,
+      p_user_id: req.user.id, p_case_id: caseId, p_body: message, p_attachments: attachments,
     });
     if (error) {
       if (/closed/i.test(error.message || '')) return res.status(409).json({ error: 'This case is closed. Create a new request to continue.' });
@@ -113,6 +154,10 @@ router.post('/cases/:caseId/messages', async (req, res) => {
     if (data !== true) return res.status(404).json({ error: 'Support case not found' });
     return res.status(201).json({ sent: true });
   } catch (error) {
+    if (attachments.length > 0 && supabaseAdmin) {
+      const paths = attachments.map((item) => item.path);
+      await supabaseAdmin.storage.from('support-attachments').remove(paths).catch(() => {});
+    }
     console.error('[support] user reply failed:', error?.message || error);
     return res.status(503).json({ error: 'Your reply could not be sent. Please retry.' });
   }
