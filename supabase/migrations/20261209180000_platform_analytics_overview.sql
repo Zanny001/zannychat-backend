@@ -81,10 +81,10 @@ select jsonb_build_object(
     'creator_payouts_requested', (select count(*) from public.live_creator_payouts p where p.requested_at >= b.window_start),
     'creator_payouts_paid', (select count(*) from public.live_creator_payouts p where p.status = 'paid' and p.completed_at >= b.window_start),
     'creator_payouts_paid_ngn_minor', coalesce((select sum(p.amount_minor) from public.live_creator_payouts p where p.status = 'paid' and p.completed_at >= b.window_start and p.currency = 'NGN'), 0),
-    'creator_earnings_pending_ngn_minor', coalesce((select sum(e.net_minor) from public.live_creator_earnings_ledger e where e.status = 'pending' and e.created_at >= b.window_start), 0),
-    'creator_earnings_available_ngn_minor', coalesce((select sum(e.net_minor) from public.live_creator_earnings_ledger e where e.status = 'available' and e.created_at >= b.window_start), 0),
-    'creator_earnings_held_ngn_minor', coalesce((select sum(e.net_minor) from public.live_creator_earnings_ledger e where e.status = 'held' and e.created_at >= b.window_start), 0),
-    'creator_earnings_reversed_ngn_minor', coalesce((select sum(e.net_minor) from public.live_creator_earnings_ledger e where e.status = 'reversed' and e.created_at >= b.window_start), 0)
+    'creator_earnings_pending_ngn_minor', coalesce((select sum(e.net_minor) from public.live_creator_earnings_ledger e where e.status = 'pending' and e.created_at >= b.window_start and e.currency = 'NGN'), 0),
+    'creator_earnings_available_ngn_minor', coalesce((select sum(e.net_minor) from public.live_creator_earnings_ledger e where e.status = 'available' and e.created_at >= b.window_start and e.currency = 'NGN'), 0),
+    'creator_earnings_held_ngn_minor', coalesce((select sum(e.net_minor) from public.live_creator_earnings_ledger e where e.status = 'held' and e.created_at >= b.window_start and e.currency = 'NGN'), 0),
+    'creator_earnings_reversed_ngn_minor', coalesce((select sum(e.net_minor) from public.live_creator_earnings_ledger e where e.status = 'reversed' and e.created_at >= b.window_start and e.currency = 'NGN'), 0)
   ),
   'support', jsonb_build_object(
     'cases_opened', (select count(*) from private.platform_support_cases c where c.created_at >= b.window_start),
