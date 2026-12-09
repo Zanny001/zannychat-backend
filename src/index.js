@@ -275,6 +275,13 @@ app.use('/discovery', discoveryRouter);
 app.use('/calls/history', callHistoryRouter);
 app.use('/calls', callsRouter);
 app.use('/group-calls', groupCallsRouter);
+// Dedicated LIVE admin routers must be mounted before the general /live routers.
+// The general routers apply Supabase requireAuth globally; mounting them first
+// intercepts independent admin sessions and returns 401 before admin middleware.
+app.use('/live/admin/payout-review', liveCreatorPayoutReviewRouter);
+app.use('/live/admin/reward-policy', liveCreatorRewardPolicyRouter);
+app.use('/live/admin/spark-catalogue', liveSparkCatalogueAdminRouter);
+app.use('/live/admin/economy-reconciliation', liveEconomyReconciliationRouter);
 app.use('/live', liveEventsRouter);
 app.use('/live', liveStreamsRouter);
 app.use('/live/gifts', liveGiftsRouter);
@@ -283,10 +290,6 @@ app.use('/live/captions', liveCaptionsRouter);
 app.use('/live/purchases', livePurchasesRouter);
 app.use('/live/creator-earnings', liveCreatorEarningsRouter);
 app.use('/live/creator-payouts', liveCreatorPayoutsRouter);
-app.use('/live/admin/payout-review', liveCreatorPayoutReviewRouter);
-app.use('/live/admin/reward-policy', liveCreatorRewardPolicyRouter);
-app.use('/live/admin/spark-catalogue', liveSparkCatalogueAdminRouter);
-app.use('/live/admin/economy-reconciliation', liveEconomyReconciliationRouter);
 app.use('/live', liveHistoryRouter);
 // Called by the Postgres trigger (see 0003_groups_voice_push.sql) on
 // every new message, not by an external provider — JSON body, shared-
