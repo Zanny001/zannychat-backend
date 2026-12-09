@@ -66,3 +66,18 @@ test('withdrawal reservation first releases earnings whose clearance period has 
   assert.match(migration, /SET status = 'available'/);
   assert.match(migration, /status = 'pending' AND available_at IS NOT NULL AND available_at <= now\(\)/);
 });
+
+test('creators can request payout verification without submitting identity documents or national ID values', () => {
+  assert.match(route, /router\.post\('\/verification\/request'/);
+  assert.match(route, /rpc\('request_live_creator_payout_profile_review'/);
+  assert.match(route, /p_creator_id: req\.user\.id/);
+  assert.match(route, /verificationStatus === 'pending'/);
+  assert.match(migration, /request_live_creator_payout_profile_review/);
+  assert.match(migration, /verification_status IN \('unverified', 'rejected'\)/);
+  assert.match(migration, /verification_status = 'pending'/);
+  assert.match(migration, /live_creator_payout_verification_request_events/);
+  assert.match(migration, /append-only/);
+  assert.match(migration, /REVOKE ALL ON FUNCTION public\.request_live_creator_payout_profile_review/);
+  assert.match(migration, /GRANT EXECUTE ON FUNCTION public\.request_live_creator_payout_profile_review\(uuid\)[\s\S]*TO service_role/);
+  assert.doesNotMatch(route.slice(route.indexOf("router.post('/verification/request'"), route.indexOf("router.get('/eligibility'")), /bvn|nin|identityDocument|accountNumber/i);
+});
