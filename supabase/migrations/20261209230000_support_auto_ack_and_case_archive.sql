@@ -246,7 +246,7 @@ begin
     if v_path is null
       or v_path !~ ('^'||p_case_id::text||'/'||p_user_id::text||'/[0-9a-f-]{36}_[A-Za-z0-9._-]{1,120}$')
       or length(coalesce(v_item->>'name','')) not between 1 and 120
-      or v_mime not in (
+      or v_mime is null or v_mime not in (
         'image/jpeg','image/png','image/webp','application/pdf',
         'application/msword','application/vnd.openxmlformats-officedocument.wordprocessingml.document',
         'application/vnd.ms-excel','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
