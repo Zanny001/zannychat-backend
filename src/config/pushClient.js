@@ -16,16 +16,20 @@ async function sendPushToUser(userId, { title, body, data }) {
   if (error) throw error;
   if (!tokenRows || tokenRows.length === 0) return { sent: 0, failed: 0, noTokens: true };
 
+  const isCallAlert = ['incoming_call', 'group_call_invite'].includes(data?.type);
+  const channelId = isCallAlert ? 'calls' : data?.type === 'support_reply' ? 'support' : 'default';
   const messages = tokenRows
     .filter((row) => Expo.isExpoPushToken(row.expo_push_token))
     .map((row) => ({
       to: row.expo_push_token,
-      sound: ['incoming_call', 'group_call_invite'].includes(data?.type) ? 'call_ring.wav' : 'default',
+      sound: isCallAlert ? 'call_ring.wav' : 'default',
       categoryId: data?.type === 'incoming_call' ? 'incoming-call' : undefined,
       title,
       body,
       data: data || {},
-      ...(['incoming_call', 'group_call_invite'].includes(data?.type) ? { channelId: 'calls', priority: 'high', collapseId: data.callId || data.groupCallId } : {}),
+      channelId,
+      ...(isCallAlert || data?.type === 'support_reply' ? { priority: 'high' } : {}),
+      ...(isCallAlert ? { collapseId: data.callId || data.groupCallId } : {}),
     }));
 
   if (messages.length === 0) return { sent: 0, failed: 0, noTokens: true };
