@@ -186,7 +186,7 @@ with check (
   bucket_id='support-attachments'
   and (storage.foldername(name))[2]=(select auth.uid())::text
   and private.can_access_support_attachment(((storage.foldername(name))[1])::uuid)
-  and name ~ '^[0-9a-f-]{36}/[0-9a-f-]{36}/[0-9a-f-]{36}_[A-Za-z0-9._-]{1,120}
+  and name ~ '^[0-9a-f-]{36}/[0-9a-f-]{36}/[0-9a-f-]{36}_[A-Za-z0-9._-]{1,120}$'
 
 drop policy if exists "Support case owners can read support attachments" on storage.objects;
 create policy "Support case owners can read support attachments"
@@ -234,9 +234,9 @@ begin
   loop
     v_path := v_item->>'path';
     v_mime := lower(v_item->>'mimeType');
-    v_size := case when (v_item->>'size') ~ '^[0-9]+
+    v_size := case when (v_item->>'size') ~ '^[0-9]+$' then (v_item->>'size')::bigint else -1 end;
     if v_path is null
-      or v_path !~ ('^'||p_case_id::text||'/'||p_user_id::text||'/[0-9a-f-]{36}_[A-Za-z0-9._-]{1,120}
+      or v_path !~ ('^'||p_case_id::text||'/'||p_user_id::text||'/[0-9a-f-]{36}_[A-Za-z0-9._-]{1,120}$')
       or length(coalesce(v_item->>'name','')) not between 1 and 120
       or v_mime not in (
         'image/jpeg','image/png','image/webp','application/pdf',
