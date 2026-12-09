@@ -161,3 +161,9 @@ test('support case detail includes the private lifecycle timeline for authorized
   assert.match(migration, /SECURITY INVOKER/i);
   assert.match(migration, /to service_role/);
 });
+
+test('support message authors can be removed without blocking retained case-history cleanup', () => {
+  const migration = fs.readFileSync(require.resolve('../supabase/migrations/20261209165800_support_message_author_retention.sql'), 'utf8');
+  assert.match(migration, /alter column author_id drop not null/);
+  assert.match(migration, /foreign key \(author_id\) references auth\.users\(id\) on delete set null/);
+});
