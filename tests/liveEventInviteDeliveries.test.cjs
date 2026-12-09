@@ -7,6 +7,7 @@ const migration = fs.readFileSync(path.join(__dirname, '../supabase/migrations/2
 const workerSource = fs.readFileSync(path.join(__dirname, '../src/jobs/liveEventInviteDeliveries.js'), 'utf8');
 const route = fs.readFileSync(path.join(__dirname, '../src/routes/liveEvents.js'), 'utf8');
 const index = fs.readFileSync(path.join(__dirname, '../src/index.js'), 'utf8');
+const render = fs.readFileSync(path.join(__dirname, '../render.yaml'), 'utf8');
 
 test('private LIVE Event invitations are queued atomically by a service-role RPC', () => {
   assert.match(migration, /CREATE TABLE IF NOT EXISTS public\.live_event_invite_deliveries/);
@@ -95,4 +96,5 @@ test('invite outbox is opt-in; direct push remains active while the feature is d
   assert.match(index, /startLiveEventInviteDeliveryWorker/);
   assert.match(index, /LIVE_EVENT_INVITE_OUTBOX_ENABLED/);
   assert.match(index, /if \(String\(process\.env\.LIVE_EVENT_INVITE_OUTBOX_ENABLED/);
+  assert.match(render, /key: LIVE_EVENT_INVITE_OUTBOX_ENABLED\s+value: 'false'/);
 });
