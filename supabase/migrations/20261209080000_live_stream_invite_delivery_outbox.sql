@@ -48,6 +48,7 @@ DECLARE
   v_inserted integer := 0;
 BEGIN
   IF p_stream_id IS NULL OR p_invited_user_id IS NULL
+    OR p_notification_type IS NULL
     OR p_notification_type NOT IN ('viewer_invitation','guest_invitation','guest_request','guest_decision') THEN
     RAISE EXCEPTION 'Invalid LIVE invitation delivery request' USING ERRCODE = '22023';
   END IF;
