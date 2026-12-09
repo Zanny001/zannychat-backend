@@ -15,7 +15,7 @@ test('purchase provider fee is stored as a bounded minor-currency amount', () =>
 });
 
 test('Google Play fulfilment rejects catalogue price drift and persists verified fees', () => {
-  assert.match(route, /verified\.amountMinor !== Number\(pack\.amount_minor\)/);
+  assert.match(route, /verified\.amountMinor !== expectedAmountMinor/);
   assert.match(route, /provider_fee_minor: verified\.providerFeeMinor/);
   assert.match(route, /Number\(purchase\.provider_fee_minor\) !== verified\.providerFeeMinor/);
 });

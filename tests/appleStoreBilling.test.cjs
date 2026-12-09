@@ -37,7 +37,9 @@ test('Apple purchase verification trusts Apple signed JWS and server catalogue o
   assert.match(route, /transaction\.appAccountToken/);
   assert.match(route, /transaction\.bundleId/);
   assert.match(route, /transaction\.revocationDate != null/);
-  assert.match(route, /\.eq\('provider', 'apple_iap'\)[\s\S]*\.eq\('currency', 'NGN'\)[\s\S]*\.eq\('is_active', true\)/);
+  assert.match(route, /\.eq\('provider', 'apple_iap'\)[\s\S]*\.eq\('currency', 'NGN'\)[\s\S]*\.eq\('package_id', productId\)\.maybeSingle\(\)/);
+  assert.match(route, /if \(!existing && \(!pack\?\.is_active/);
+  assert.match(route, /sparksToCredit = Number\(existing \? existing\.sparks : pack\.sparks\)/);
   assert.match(route, /minorUnitsFromApplePrice\(transaction\.price, transaction\.currency\)/);
   assert.doesNotMatch(route, /sparks:\s*req\.body/);
   assert.doesNotMatch(route, /amount_minor:\s*req\.body/);
