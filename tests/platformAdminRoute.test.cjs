@@ -140,3 +140,14 @@ test('user support routes scope cases to authenticated actor and hide internal n
   assert.match(migration, /platform\.support\.case\.updated/);
   assert.doesNotMatch(migration, /grant execute on function public\.create_support_case[^;]+ to authenticated/);
 });
+
+test('support assignee directory is limited to enabled support staff and audited', () => {
+  assert.match(route, /router\.get\('\/support\/assignees', requirePlatformPermission\('support\.manage'\)/);
+  assert.match(route, /list_support_assignees/);
+  assert.match(route, /platform\.support\.assignees\.read/);
+  const migration = fs.readFileSync(require.resolve('../supabase/migrations/20261209165600_support_assignee_directory.sql'), 'utf8');
+  assert.match(migration, /s\.enabled=true/);
+  assert.match(migration, /'support_agent','super_admin'/);
+  assert.match(migration, /SECURITY INVOKER/i);
+  assert.match(migration, /to service_role/);
+});
