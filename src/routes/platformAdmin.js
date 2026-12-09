@@ -147,6 +147,21 @@ router.patch('/live/reports/:reportId', requirePlatformPermission('live.reports.
   }
 });
 
+router.get('/support/metrics', requirePlatformPermission('support.read'), async (req, res) => {
+  const days = Number(req.query.days || 7);
+  if (![1, 7, 30].includes(days)) return res.status(400).json({ error: 'Choose a 1, 7 or 30 day reporting window.' });
+  try {
+    const { data, error } = await supabaseAdmin.rpc('list_admin_support_metrics', { p_days: days });
+    if (error) throw error;
+    await writeAuditEvent(req, { action: 'platform.support.metrics.read', targetType: 'support_metrics',
+      metadata: { days, returned: Boolean(data?.[0]) } });
+    return res.json({ metrics: data?.[0] || null, days, observedAt: new Date().toISOString() });
+  } catch (error) {
+    console.error('[platform-admin] support metrics failed:', error?.message || error);
+    return res.status(503).json({ error: 'Support metrics are temporarily unavailable' });
+  }
+});
+
 router.get('/support/assignees', requirePlatformPermission('support.manage'), async (req, res) => {
   try {
     const { data, error } = await supabaseAdmin.rpc('list_support_assignees');
