@@ -7,7 +7,7 @@ const route = fs.readFileSync(path.join(__dirname, '../src/routes/platformSafety
 
 test('Trust and Safety case assignment uses the enabled platform staff directory', () => {
   assert.match(route, /router\.patch\('\/cases\/:caseId'/);
-  assert.match(route, /router.get\\('\\/assignees', requirePlatformPermission\\('safety\\.case\\.manage'\\)/);
+  assert.match(route, /router\.get\('\/assignees', requirePlatformPermission\('safety\.case\.manage'\)/);
   assert.match(route, /list_platform_admin_staff/);
   assert.match(route, /platform\\.safety\\.assignees\\.read/);
   assert.match(route, /member\.enabled === true/);
