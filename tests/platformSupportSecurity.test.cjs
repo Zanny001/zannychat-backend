@@ -125,6 +125,8 @@ test('support attachment storage permits only owner-scoped upload, read and clea
   assert.match(migration, /Support case owners can upload support attachments/);
   assert.match(migration, /Support case owners can read support attachments/);
   assert.match(migration, /Support case owners can delete support attachments/);
+  assert.match(migration, /can_delete_unattached_support_attachment/);
+  assert.match(migration, /m\.attachments @> jsonb_build_array/);
   assert.match(migration, /bucket_id='support-attachments'/);
   assert.match(migration, /grant execute on function public\.can_access_support_attachment\(uuid\) to authenticated/);
   assert.match(migration, /revoke all on function public\.can_access_support_attachment\(uuid\) from public,anon,authenticated/);
