@@ -96,6 +96,55 @@ router.post('/voip-token', async (req, res) => {
   return res.json({ registered: true, platform });
 });
 
+
+router.post('/:callId/quality', async (req, res) => {
+  const callId = String(req.params.callId || '');
+  const body = req.body || {};
+  const allowed = {
+    platform: ['ios', 'android', 'web', 'unknown'],
+    sampleType: ['initial', 'periodic', 'final'],
+    connectionState: ['new', 'connecting', 'connected', 'disconnected', 'failed', 'closed', 'unknown'],
+    iceState: ['new', 'checking', 'connected', 'completed', 'disconnected', 'failed', 'closed', 'unknown'],
+  };
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  const metric = (value, min, max, integer = false) => value === null || value === undefined
+    ? null
+    : typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max && (!integer || Number.isInteger(value))
+      ? value : undefined;
+  const rtt = metric(body.rttMs, 0, 5000);
+  const jitter = metric(body.jitterMs, 0, 1000);
+  const packetLoss = metric(body.packetLossPct, 0, 100);
+  const bitrate = metric(body.availableOutgoingBitrateKbps, 0, 50000);
+  const setup = metric(body.connectionSetupMs, 0, 120000, true);
+  if (!uuid.test(callId) || !allowed.platform.includes(body.platform)
+    || !allowed.sampleType.includes(body.sampleType)
+    || !allowed.connectionState.includes(body.connectionState)
+    || !allowed.iceState.includes(body.iceState)
+    || [rtt, jitter, packetLoss, bitrate, setup].some((value) => value === undefined)) {
+    return res.status(400).json({ error: 'Invalid call quality sample' });
+  }
+  try {
+    const { data, error } = await supabaseAdmin.rpc('record_call_quality_sample', {
+      p_call_id: callId,
+      p_user_id: req.user.id,
+      p_platform: body.platform,
+      p_sample_type: body.sampleType,
+      p_connection_state: body.connectionState,
+      p_ice_state: body.iceState,
+      p_rtt_ms: rtt,
+      p_jitter_ms: jitter,
+      p_packet_loss_pct: packetLoss,
+      p_available_outgoing_bitrate_kbps: bitrate,
+      p_connection_setup_ms: setup,
+    });
+    if (error) throw error;
+    return res.json({ recorded: data === true });
+  } catch (error) {
+    console.warn('[calls] quality sample was not recorded:', error?.message || error);
+    return res.status(503).json({ error: 'Call quality telemetry is temporarily unavailable' });
+  }
+});
+
 router.post('/:callId/end-notify', async (req, res) => {
   const callId = req.params.callId;
   const { data: call, error } = await supabaseAdmin.from('call_sessions')
