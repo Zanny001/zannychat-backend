@@ -34,7 +34,18 @@ router.get('/', async (req, res) => {
   try {
     const { data, error } = await supabaseAdmin.rpc('reconcile_live_economy');
     if (error) throw error;
-    return res.json({ reconciliation: data || null });
+    const enabled = (key) => String(process.env[key] || '').trim().toLowerCase() === 'true';
+    return res.json({
+      reconciliation: data || null,
+      runtimeConfiguration: {
+        paystackSecretConfigured: Boolean(String(process.env.PAYSTACK_SECRET_KEY || '').trim()),
+        paystackWebhookSecretConfigured: Boolean(String(process.env.PAYSTACK_WEBHOOK_SECRET || '').trim()),
+        purchasesEnabled: enabled('LIVE_PURCHASES_ENABLED'),
+        riskWebhooksReady: enabled('LIVE_PURCHASES_RISK_WEBHOOKS_READY'),
+        googlePlayBillingEnabled: enabled('LIVE_GOOGLE_PLAY_BILLING_ENABLED'),
+        payoutsEnabled: enabled('LIVE_PAYOUTS_ENABLED'),
+      },
+    });
   } catch (error) {
     console.error('[live-economy-reconciliation] failed:', error?.message || error);
     return res.status(503).json({ error: 'LIVE economy reconciliation is temporarily unavailable' });
