@@ -86,3 +86,10 @@ test('user detail endpoint is permission-scoped, audited and exposes only bounde
   assert.match(route, /User not found/);
   assert.doesNotMatch(route, /message_body|email_address|phone_number|password_hash|auth_token/);
 });
+
+test('admin account detail never exposes the user-authored profiles.status field', () => {
+  const migration = fs.readFileSync(path.join(root, 'supabase/migrations/20261209162600_remove_profile_status_from_admin_user_detail.sql'), 'utf8');
+  assert.match(migration, /drop function if exists public\.get_admin_user_detail/);
+  assert.match(migration, /p\.online,p\.created_at/);
+  assert.doesNotMatch(migration, /p\.status|status text/);
+});
