@@ -1,4 +1,4 @@
-name: Apply per-user chat history visibility migration
+name: Apply premium messaging migrations
 
 on:
   push:
@@ -6,10 +6,11 @@ on:
     paths:
       - ".github/workflows/apply-per-user-chat-history-visibility.yml"
       - "supabase/migrations/20261209234000_per_user_chat_history_visibility.sql"
+      - "supabase/migrations/20261209234500_notification_delivery_preferences.sql"
   workflow_dispatch:
     inputs:
       confirm_production_apply:
-        description: "Apply exactly migration 20261209234000 after the production dry-run passes"
+        description: "Apply exactly the reviewed chat history and notification preference migrations after the production dry-run passes"
         required: true
         type: boolean
         default: false
@@ -52,6 +53,7 @@ jobs:
           WORKDIR="$(mktemp -d "${RUNNER_TEMP}/zannychat-history-visibility.XXXXXX")"
           mkdir -p "$WORKDIR/supabase/migrations"
           cp supabase/migrations/20261209234000_per_user_chat_history_visibility.sql "$WORKDIR/supabase/migrations/"
+          cp supabase/migrations/20261209234500_notification_delivery_preferences.sql "$WORKDIR/supabase/migrations/"
           cat > "$WORKDIR/supabase/config.toml" <<'TOML'
           project_id = "zannychat-history-visibility"
           [db.migrations]
@@ -92,9 +94,9 @@ jobs:
             gsub(/[`[:space:]]/, "", remote_version)
             if (local_version != "" && remote_version == "") print local_version
           }' | sort)"
-          EXPECTED="20261209234000"
+          EXPECTED="$(printf '%s\n' '20261209234000' '20261209234500' | sort)"
           if [ -z "$PENDING" ]; then
-            echo "No pending per-user chat history visibility migration; production history is already current."
+            echo "No pending premium messaging migrations; production history is already current."
             echo "pending=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -120,7 +122,7 @@ jobs:
             gsub(/[`[:space:]]/, "", remote_version)
             if (local_version != "" && remote_version == "") print local_version
           }' | sort)"
-          test "$PENDING" = "20261209234000" || { echo "::error::Pending migration set changed; refusing apply."; exit 1; }
+          test "$PENDING" = "$EXPECTED" || { echo "::error::Pending migration set changed; refusing apply."; exit 1; }
           supabase db push --dry-run --linked
 
       - name: Apply the one approved migration
@@ -148,7 +150,7 @@ jobs:
             if (local_version != "" && remote_version == "") print local_version
           }' | sort)"
           test -z "$PENDING" || { echo "::error::Unexpected pending migrations remain."; printf '%s\n' "$PENDING"; exit 1; }
-          echo "Per-user chat history visibility migration is applied and history is clean."
+          echo "Chat history visibility and notification preference migrations are applied and production history is clean."
 
       - name: Confirm migration already applied
         if: steps.validate.outputs.pending == 'false'
