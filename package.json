@@ -82,7 +82,8 @@
     "test:platform-security-posture": "node --test tests/platformSecurityPosture.test.cjs",
     "test:admin-session-activity": "node --test tests/adminSessionActivity.test.cjs",
     "test:platform-support-security": "node --test tests/platformSupportSecurity.test.cjs",
-    "test:support-case-unassignment": "node --test tests/supportCaseUnassignment.test.cjs"
+    "test:support-case-unassignment": "node --test tests/supportCaseUnassignment.test.cjs",
+    "test:support-agent-least-privilege": "node --test tests/platformSupportRoleLeastPrivilege.test.cjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.45.0",
