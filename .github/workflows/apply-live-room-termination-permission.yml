@@ -51,18 +51,7 @@ jobs:
           set -euo pipefail
           WORKDIR="$(mktemp -d "${RUNNER_TEMP}/zannychat-live-room-termination.XXXXXX")"
           mkdir -p "$WORKDIR/supabase/migrations"
-          find supabase/migrations -maxdepth 1 -type f -name '20*.sql' \
-            ! -name '20261119180000_live_creator_preferences.sql' \
-            ! -name '20261119200000_live_events.sql' \
-            ! -name '20261119210000_fix_live_event_reminder_claim_ambiguity.sql' \
-            ! -name '20261119220000_live_stream_hard_timeout.sql' \
-            ! -name '20261120150000_live_replay_notification_claims.sql' \
-            -exec cp {} "$WORKDIR/supabase/migrations/" \;
-          for version in 0059 0065 0067 0069 0075; do
-            matches=(supabase/migrations/"${version}"*.sql)
-            test -f "${matches[0]}" || { echo "::error::Missing applied migration source $version"; exit 1; }
-            cp "${matches[0]}" "$WORKDIR/supabase/migrations/"
-          done
+          cp supabase/migrations/20261209174500_live_room_admin_termination_permission.sql "$WORKDIR/supabase/migrations/"
           cat > "$WORKDIR/supabase/config.toml" <<'TOML'
           project_id = "zannychat-live-room-termination"
           [db.migrations]
