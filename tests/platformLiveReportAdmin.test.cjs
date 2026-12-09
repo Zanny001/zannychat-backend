@@ -19,8 +19,8 @@ test('LIVE report review RPCs are service-role-only and update report plus audit
 });
 
 test('platform LIVE report queue is audited and status updates require a reason', () => {
-  assert.match(route, /router\.get\('\/live\/reports', requirePlatformPermission\\('live.reports.read'\\)/);
-  assert.match(route, /router\.patch\('\/live\/reports\/:reportId', requirePlatformPermission\\('live.reports.review'\\)/);
+  assert.ok(route.includes("router.get('/live/reports', requirePlatformPermission('live.reports.read')"));
+  assert.ok(route.includes("router.patch('/live/reports/:reportId', requirePlatformPermission('live.reports.review')"));
   assert.match(route, /platform\.live\.reports\.read/);
   assert.match(route, /p_reason: reason\.trim\(\)/);
   assert.match(route, /\['reviewing','resolved','dismissed'\]\.includes\(status\)/);
