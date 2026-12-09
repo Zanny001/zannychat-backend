@@ -26,6 +26,9 @@ test('LIVE invite queue validates the current invitation state and both-directio
   assert.match(migration, /v_invite\.invitation_type <> 'viewer'/);
   assert.match(migration, /v_invite\.status <> 'pending'/);
   assert.match(migration, /v_invite\.requested_by IS DISTINCT FROM v_invite\.user_id/);
+  assert.match(migration, /v_stream.visibility <> 'private'/);
+  assert.match(migration, /v_stream.allow_guests/);
+  assert.match(migration, /v_invite.invited_by IS DISTINCT FROM v_stream.creator_id/);
   assert.match(migration, /b\.blocker_id = v_stream\.creator_id AND b\.blocked_id = p_invited_user_id/);
   assert.match(migration, /b\.blocker_id = p_invited_user_id AND b\.blocked_id = v_stream\.creator_id/);
   assert.match(migration, /ON CONFLICT \(stream_id, invited_user_id, notification_type, invitation_updated_at\) DO NOTHING/);
