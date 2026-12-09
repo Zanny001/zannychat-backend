@@ -78,7 +78,7 @@ jobs:
             gsub(/[`[:space:]]/, "", remote_version)
             if (local_version != "" && remote_version == "") print local_version
           }' | sort)"
-          EXPECTED="20261209010000"
+          EXPECTED="20261209055745"
           if [ "$PENDING" != "$EXPECTED" ]; then
             echo "::error::Refusing to apply an unexpected migration set."
             printf 'Expected:\n%s\nActual:\n%s\n' "$EXPECTED" "$PENDING"
