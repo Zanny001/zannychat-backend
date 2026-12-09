@@ -6,6 +6,7 @@ const path = require('node:path');
 const envExample = fs.readFileSync(path.join(__dirname, '../.env.example'), 'utf8');
 const renderBlueprint = fs.readFileSync(path.join(__dirname, '../render.yaml'), 'utf8');
 const checklist = fs.readFileSync(path.join(__dirname, '../docs/GOOGLE_PLAY_SPARKS_RELEASE_CHECKLIST.md'), 'utf8');
+const googlePlayWebhook = fs.readFileSync(path.join(__dirname, '../src/routes/googlePlayWebhook.js'), 'utf8');
 
 function hasYamlEnvVar(key, setting) {
   const escapedKey = key.replace(/[.*+?^\${}()|[\]\\]/g, '\\$&');
@@ -46,6 +47,14 @@ test('RTDN checklist documents the exact backend endpoint and separates Pub/Sub 
   assert.ok(checklist.includes('GOOGLE_PLAY_PUBSUB_SERVICE_ACCOUNT_EMAIL'));
   assert.ok(checklist.includes('distinct from the Play Developer API service account'));
   assert.ok(checklist.includes('roles/iam.serviceAccountTokenCreator'));
+});
+
+test('Google Play RTDN can authenticate and reconcile refunds while new purchase checkout is disabled', () => {
+  assert.match(googlePlayWebhook, /if \(!audience \|\| !serviceAccountEmail \|\| !process\.env\.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON\)/);
+  assert.doesNotMatch(googlePlayWebhook, /LIVE_GOOGLE_PLAY_BILLING_ENABLED/);
+  assert.match(googlePlayWebhook, /verifyGooglePubSubOidcToken\(match\[1\]/);
+  assert.match(googlePlayWebhook, /record_live_google_play_voided_purchase/);
+  assert.match(googlePlayWebhook, /if \(!match\) return res\.status\(401\)/);
 });
 
 test('Paystack LIVE checkout and risk webhooks remain disabled until separately configured', () => {
