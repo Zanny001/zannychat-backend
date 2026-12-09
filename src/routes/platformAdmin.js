@@ -247,6 +247,69 @@ router.get('/users', requirePlatformPermission('people.read'), async (req, res) 
   }
 });
 
+router.get('/channels', requirePlatformPermission('content.read'), async (req, res) => {
+  const query = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+  const limit = Number(req.query.limit || 25);
+  const offset = Number(req.query.offset || 0);
+  if ((query && (query.length < 2 || query.length > 64 || !/^[A-Za-z0-9 .-]+$/.test(query)))
+      || !Number.isInteger(limit) || limit < 1 || limit > 50
+      || !Number.isInteger(offset) || offset < 0 || offset > 10000) {
+    return res.status(400).json({ error: 'Invalid channel search or pagination.' });
+  }
+  try {
+    const { data, error } = await supabaseAdmin.rpc('list_admin_channels', { p_query: query || null, p_limit: limit, p_offset: offset });
+    if (error) throw error;
+    await writeAuditEvent(req, { action: 'platform.content.channels.read', targetType: 'channel_directory', metadata: { queryLength: query.length, returnedCount: (data || []).length, limit, offset } });
+    const total = Number.isSafeInteger(data?.[0]?.total_count) ? data[0].total_count : null;
+    return res.json({ channels: (data || []).map(({ total_count, ...channel }) => channel), pagination: { limit, offset, total, hasMore: total === null ? (data || []).length === limit : offset + (data || []).length < total }, observedAt: new Date().toISOString() });
+  } catch (error) {
+    console.error('[platform-admin] channel directory failed:', error?.message || error);
+    return res.status(503).json({ error: 'Channel directory is temporarily unavailable' });
+  }
+});
+
+router.get('/content/reports', requirePlatformPermission('content.read'), async (req, res) => {
+  const status = typeof req.query.status === 'string' ? req.query.status : '';
+  const limit = Number(req.query.limit || 25);
+  const offset = Number(req.query.offset || 0);
+  if ((status && !['open','reviewed','dismissed'].includes(status))
+      || !Number.isInteger(limit) || limit < 1 || limit > 50
+      || !Number.isInteger(offset) || offset < 0 || offset > 10000) {
+    return res.status(400).json({ error: 'Invalid content report filters or pagination.' });
+  }
+  try {
+    const { data, error } = await supabaseAdmin.rpc('list_admin_channel_reports', { p_status: status || null, p_limit: limit, p_offset: offset });
+    if (error) throw error;
+    await writeAuditEvent(req, { action: 'platform.content.reports.read', targetType: 'channel_content_report_queue', metadata: { status: status || null, returnedCount: (data || []).length, limit, offset } });
+    const total = Number.isSafeInteger(data?.[0]?.total_count) ? data[0].total_count : null;
+    return res.json({ reports: (data || []).map(({ total_count, ...report }) => report), pagination: { limit, offset, total, hasMore: total === null ? (data || []).length === limit : offset + (data || []).length < total }, observedAt: new Date().toISOString() });
+  } catch (error) {
+    console.error('[platform-admin] content report queue failed:', error?.message || error);
+    return res.status(503).json({ error: 'Content report queue is temporarily unavailable' });
+  }
+});
+
+router.patch('/content/reports/:reportId', requirePlatformPermission('content.manage'), async (req, res) => {
+  const { reportId } = req.params;
+  const { status, reason } = req.body || {};
+  if (!UUID.test(reportId) || !['reviewed','dismissed'].includes(status)
+      || typeof reason !== 'string' || reason.trim().length < 5 || reason.trim().length > 500) {
+    return res.status(400).json({ error: 'Provide a valid content report status and review reason.' });
+  }
+  try {
+    const { data, error } = await supabaseAdmin.rpc('review_admin_channel_report', {
+      p_actor_id: req.user.id, p_report_id: reportId, p_status: status, p_reason: reason.trim(),
+    });
+    if (error) throw error;
+    return res.json({ report: data?.[0] || null });
+  } catch (error) {
+    if (error?.code === 'P0001') return res.status(400).json({ error: error.message || 'The content report cannot be updated.' });
+    if (error?.code === 'PGRST116') return res.status(404).json({ error: 'Content report not found.' });
+    console.error('[platform-admin] content report review failed:', { code: error?.code || null, message: error?.message || 'unknown' });
+    return res.status(503).json({ error: 'Content report review is temporarily unavailable' });
+  }
+});
+
 router.get('/staff', requirePlatformPermission('platform.staff.read'), async (req, res) => {
   const limit = Number(req.query.limit || 50);
   const offset = Number(req.query.offset || 0);
