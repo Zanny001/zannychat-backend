@@ -5,6 +5,7 @@ const { makeLimiter } = require('../middleware/rateLimit');
 const { configuredAdmins, signAdminToken, adminAuthSecret, ADMIN_AUTH_ISSUER, ADMIN_AUTH_AUDIENCE } = require('../middleware/requireAdminSession');
 
 const router = express.Router();
+router.use((req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
 const scrypt = promisify(crypto.scrypt);
 const loginLimiter = makeLimiter({ windowMs: 15 * 60 * 1000, max: 5, error: 'Too many administrator sign-in attempts. Wait 15 minutes and try again.' });
 const sessionLimiter = makeLimiter({ windowMs: 60 * 1000, max: 60, error: 'Too many administrator session checks. Wait a moment and retry.' });
@@ -37,7 +38,26 @@ router.post('/login', loginLimiter, async (req, res) => {
   const admins = configuredAdmins();
   const admin = admins.find((entry) => entry.email.toLowerCase() === email);
   // Run a scrypt operation for unknown users too, reducing account-enumeration timing differences.
-  const dummy = 'scrypt$16384$8$1$' + 'a'.repeat(64) + '$' + 'b'.repeat(128);
+  const dummy = 'scrypt$32768$8$1 + 'a'.repeat(64) + '$' + 'b'.repeat(128);
+  const valid = await verifyPassword(password, admin?.passwordHash || dummy);
+  if (!admin || !valid) return res.status(401).json({ error: 'Email or password is incorrect' });
+  const now = Math.floor(Date.now() / 1000);
+  const expiresIn = 60 * 60 * 2;
+  const token = signAdminToken({
+    iss: ADMIN_AUTH_ISSUER, aud: ADMIN_AUTH_AUDIENCE, sub: admin.adminId,
+    email: admin.email, role: 'admin', iat: now, exp: now + expiresIn,
+    jti: crypto.randomUUID(),
+  }, adminAuthSecret());
+  return res.json({ accessToken: token, tokenType: 'Bearer', expiresIn, admin: { email: admin.email, role: 'admin' } });
+});
+
+router.get('/session', sessionLimiter, (req, res) => {
+  const { requireAdminSession } = require('../middleware/requireAdminSession');
+  return requireAdminSession(req, res, () => res.json({ authenticated: true, admin: { email: req.admin.email, role: 'admin' } }));
+});
+
+module.exports = router;
+ + 'a'.repeat(64) + '$' + 'b'.repeat(128);
   const valid = await verifyPassword(password, admin?.passwordHash || dummy);
   if (!admin || !valid) return res.status(401).json({ error: 'Email or password is incorrect' });
   const now = Math.floor(Date.now() / 1000);
