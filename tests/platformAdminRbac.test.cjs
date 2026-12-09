@@ -60,3 +60,10 @@ test('staff assignment target must be an existing profile and cannot remove the 
   assert.match(hardening, /Cannot disable or demote the last enabled super administrator/);
   assert.match(hardening, /platform\.staff\.manage/);
 });
+
+test('only an enabled super administrator may grant or change super-admin roles', () => {
+  const safeguard = fs.readFileSync(path.join(root, 'supabase/migrations/20261209160540_restrict_super_admin_role_grants.sql'), 'utf8');
+  assert.match(safeguard, /v_actor_is_super/);
+  assert.match(safeguard, /Only an enabled super administrator may grant or change a super administrator role/);
+  assert.match(safeguard, /p_role_key = 'super_admin'/);
+});
