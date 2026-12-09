@@ -188,6 +188,15 @@ with check (
   and private.can_access_support_attachment(((storage.foldername(name))[1])::uuid)
   and name ~ '^[0-9a-f-]{36}/[0-9a-f-]{36}/[0-9a-f-]{36}_[A-Za-z0-9._-]{1,120}$'
 
+drop policy if exists "Support case owners can delete support attachments" on storage.objects;
+create policy "Support case owners can delete support attachments"
+on storage.objects for delete to authenticated
+using (
+  bucket_id='support-attachments'
+  and (storage.foldername(name))[2]=(select auth.uid())::text
+  and private.can_access_support_attachment(((storage.foldername(name))[1])::uuid)
+);
+
 drop policy if exists "Support case owners can read support attachments" on storage.objects;
 create policy "Support case owners can read support attachments"
 on storage.objects for select to authenticated
