@@ -22,6 +22,7 @@ const { startLivePayoutReconciliationWorker } = require('./jobs/livePayoutReconc
 const { startLivePkBattleSettlementWorker } = require('./jobs/livePkBattleSettlementWorker');
 const linkPreviewRouter = require('./routes/linkPreview');
 const safetyRouter = require('./routes/safety');
+const supportRouter = require('./routes/support');
 const accountRouter = require('./routes/account');
 const channelsRouter = require('./routes/channels');
 const discoveryRouter = require('./routes/discovery');
@@ -273,6 +274,7 @@ app.use('/conversations', conversationsRouter);
 app.use('/ai', aiRouter);
 app.use('/link-preview', linkPreviewRouter);
 app.use('/safety', safetyRouter);
+app.use('/support', supportRouter);
 app.use('/account', accountRouter);
 app.use('/channels', channelsRouter);
 app.use('/discovery', discoveryRouter);
