@@ -97,7 +97,7 @@ jobs:
           fi
           if [ "$PENDING" != "$EXPECTED" ]; then
             echo "::error::Refusing production apply: expected exactly one reviewed pending migration."
-            printf 'Expected: %s\\nActual:\\n%s\\n' "$EXPECTED" "$PENDING"
+            printf 'Expected: %s\nActual:\n%s\n' "$EXPECTED" "$PENDING"
             exit 1
           fi
           echo "pending=true" >> "$GITHUB_OUTPUT"
