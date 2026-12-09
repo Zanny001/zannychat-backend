@@ -111,7 +111,7 @@ DECLARE
   v_assignment public.live_creator_reward_tier_assignments%ROWTYPE;
 BEGIN
   IF p_admin_id IS NULL OR p_creator_id IS NULL
-     OR p_tier_key NOT IN ('standard', 'high_performing', 'elite')
+     OR p_tier_key IS NULL OR p_tier_key NOT IN ('standard', 'high_performing', 'elite')
      OR p_reason IS NULL OR length(btrim(p_reason)) NOT BETWEEN 10 AND 500 THEN
     RAISE EXCEPTION 'invalid creator reward tier assignment' USING ERRCODE = '22023';
   END IF;
