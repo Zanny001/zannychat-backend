@@ -7,6 +7,7 @@ const root = path.join(__dirname, '..');
 const migration = fs.readFileSync(path.join(root, 'supabase/migrations/20261209010000_live_economy_reconciliation.sql'), 'utf8');
 const route = fs.readFileSync(path.join(root, 'src/routes/liveEconomyReconciliation.js'), 'utf8');
 const index = fs.readFileSync(path.join(root, 'src/index.js'), 'utf8');
+const workflow = fs.readFileSync(path.join(root, '.github/workflows/live-economy-reconciliation-migration.yml'), 'utf8');
 
 test('LIVE economy reconciliation checks Sparks, purchases, gifts, earnings and payouts without exposing identities', () => {
   assert.match(migration, /CREATE OR REPLACE FUNCTION public\.reconcile_live_economy\(\)/);
@@ -41,4 +42,14 @@ test('LIVE economy reconciliation API is authenticated, allowlisted, rate-limite
   assert.match(route, /supabaseAdmin\.rpc\('reconcile_live_economy'\)/);
   assert.match(route, /reconciliation: data/);
   assert.match(index, /app\.use\(['"]\/live\/admin\/economy-reconciliation['"], liveEconomyReconciliationRouter\)/);
+});
+
+test('production reconciliation migration requires explicit approval and exact pending migration set', () => {
+  assert.match(workflow, /workflow_dispatch/);
+  assert.match(workflow, /confirm_production_apply/);
+  assert.match(workflow, /default: false/);
+  assert.match(workflow, /if: inputs\.confirm_production_apply == true/);
+  assert.match(workflow, /EXPECTED="20261209010000"/);
+  assert.match(workflow, /supabase db push --dry-run --linked/);
+  assert.match(workflow, /supabase db push --linked --yes/);
 });
