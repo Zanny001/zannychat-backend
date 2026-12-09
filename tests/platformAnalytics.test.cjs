@@ -20,6 +20,7 @@ test('analytics RPC exposes aggregate-only metrics and is service-role-only', ()
   assert.match(migration, /'super_admin', 'platform\.analytics\.read'/);
   assert.match(migration, /create or replace function public\.list_admin_platform_analytics/);
   assert.match(migration, /daily_activity/);
+  assert.match(migration, /e\.currency = 'NGN'/);
   assert.match(migration, /private\.admin_audit_events/);
   assert.match(migration, /private\.call_quality_samples/);
   assert.match(migration, /revoke all on function public\.list_admin_platform_analytics\(integer\) from public, anon, authenticated/);
