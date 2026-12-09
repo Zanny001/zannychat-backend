@@ -9,7 +9,7 @@ LIVE private-viewer invitations, guest invitations, guest requests, and guest de
 The feature is disabled by default:
 
 - `LIVE_STREAM_INVITE_OUTBOX_ENABLED=false` (or unset): the existing direct push behavior remains; no outbox rows are created and the worker does not start.
-- Apply migration `20261209080000_live_stream_invite_delivery_outbox.sql` through the approved guarded migration workflow.
+- Apply the exact pending outbox migration set through the approved guarded workflow: `20261209070000_live_event_invite_delivery_outbox.sql` and `20261209080000_live_stream_invite_delivery_outbox.sql`. The workflow rechecks that these are the only pending versions before applying either migration.
 - Verify the table, RLS, service-role-only queue/claim RPC grants, and migration ledger.
 - Run the backend test suite and confirm the worker can claim an empty batch.
 - Only then set `LIVE_STREAM_INVITE_OUTBOX_ENABLED=true` on Render and deploy.
