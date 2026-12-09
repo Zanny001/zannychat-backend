@@ -160,3 +160,18 @@ test('replay stop and stream-end cleanup surface database state persistence fail
   assert.match(stopRoute, /persistProcessingError/);
   assert.match(stopRoute, /if \(persistProcessingError\) throw persistProcessingError/);
 });
+
+
+test('creator replay config exposes project-wide remaining time and storage without private identifiers', () => {
+  const quotaService = fs.readFileSync(path.join(__dirname, '../src/services/liveReplayQuota.js'), 'utf8');
+  assert.match(liveRoutes, /router\.get\('\/replays\/config'/);
+  assert.match(liveRoutes, /getLiveReplayQuotaSummary\(\{ enabled \}\)/);
+  assert.match(liveRoutes, /quota,/);
+  assert.match(quotaService, /MONTHLY_REPLAY_SECONDS = 3000/);
+  assert.match(quotaService, /REPLAY_STORAGE_CAP_BYTES = 700_000_000/);
+  assert.match(quotaService, /remainingMinutes: Math\.floor\(remainingSeconds \/ 60\)/);
+  assert.match(quotaService, /storageRemainingBytes/);
+  assert.match(quotaService, /blockedReason/);
+  assert.match(quotaService, /canStart: blockedReason === 'available'/);
+  assert.doesNotMatch(quotaService, /creator_id|user_id|file_path/);
+});
