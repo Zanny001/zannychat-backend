@@ -13,7 +13,23 @@ const password = 'a-long-unique-admin-password-2026';
 const secret = crypto.randomBytes(48).toString('hex');
 const salt = crypto.randomBytes(32);
 
-test('independent administrator login issues a short-lived signed session without Supabase Auth', async () => {
+test('independent administrator login registers a revocable session and validates it on protected requests', async () => {
+  const previousUrl = process.env.SUPABASE_URL;
+  const previousKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const previousFetch = global.fetch;
+  process.env.SUPABASE_URL = 'https://admin-session-test.supabase.co';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key';
+  global.fetch = async (input) => {
+    const url = String(input);
+    let payload = null;
+    if (url.includes('/rpc/register_platform_admin_session')) payload = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    else if (url.includes('/rpc/is_platform_admin_session_active')) payload = true;
+    else if (url.includes('/rpc/has_platform_admin_permission')) payload = true;
+    else if (url.includes('/rpc/list_platform_admin_sessions')) payload = [];
+    else if (url.includes('/rpc/revoke_platform_admin_session')) payload = true;
+    else return new Response(JSON.stringify({ message: 'Unexpected test request' }), { status: 500, headers: { 'Content-Type': 'application/json' } });
+    return new Response(JSON.stringify(payload), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  };
   const hash = await scrypt(password, salt, 64, { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 });
   process.env.ADMIN_AUTH_JWT_SECRET = secret;
   process.env.ADMIN_AUTH_USERS = JSON.stringify([{
@@ -33,6 +49,15 @@ test('independent administrator login issues a short-lived signed session withou
   assert.equal(session.status, 200);
   assert.equal(session.body.authenticated, true);
   assert.equal(session.body.admin.email, email);
+  const sessions = await request(app).get('/admin-auth/sessions').set('Authorization', 'Bearer ' + login.body.accessToken);
+  assert.equal(sessions.status, 200);
+  assert.deepEqual(sessions.body.sessions, []);
+  const logout = await request(app).post('/admin-auth/logout').set('Authorization', 'Bearer ' + login.body.accessToken);
+  assert.equal(logout.status, 200);
+  assert.equal(logout.body.signedOut, true);
+  global.fetch = previousFetch;
+  if (previousUrl === undefined) delete process.env.SUPABASE_URL; else process.env.SUPABASE_URL = previousUrl;
+  if (previousKey === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY; else process.env.SUPABASE_SERVICE_ROLE_KEY = previousKey;
 });
 
 test('independent administrator login rejects invalid credentials and tampered tokens', async () => {
