@@ -18,6 +18,7 @@ const {
   validateReplayCredentials,
 } = require('../services/livekitEgress');
 const { scheduleLiveReplayStop, clearLiveReplayStop } = require('../jobs/liveReplayWorker');
+const { getLiveReplayQuotaSummary } = require('../services/liveReplayQuota');
 
 const router = express.Router();
 router.use(requireAuth, makeLimiter({ windowMs: 60 * 1000, max: 90, error: 'LIVE actions are rate-limited.' }));
@@ -280,11 +281,19 @@ async function canModerateLive(stream, userId) {
 }
 
 router.get('/replays/config', async (req, res) => {
-  res.json({
-    enabled: isLiveReplayEnabled(),
+  const enabled = isLiveReplayEnabled();
+  let quota = null;
+  try {
+    quota = await getLiveReplayQuotaSummary({ enabled });
+  } catch (error) {
+    console.error('[live-replay] quota status unavailable', { message: error?.message || error });
+  }
+  return res.json({
+    enabled,
     maxDurationSeconds: MAX_REPLAY_SECONDS,
     maxFileBytes: MAX_REPLAY_BYTES,
     retentionDays: 7,
+    quota,
   });
 });
 
