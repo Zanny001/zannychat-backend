@@ -88,7 +88,7 @@ declare
   v_case private.platform_support_cases%rowtype;
   v_state private.platform_support_case_user_state%rowtype;
 begin
-  if p_action not in ('archive','unarchive','hide','restore') then
+  if p_action is null or p_action not in ('archive','unarchive','hide','restore') then
     raise exception 'Invalid support case action';
   end if;
   select * into v_case from private.platform_support_cases c
@@ -101,7 +101,7 @@ begin
   if p_action in ('archive','hide') and v_case.status not in ('resolved','closed') then
     raise exception 'Only resolved or closed support requests can be archived or removed';
   end if;
-  if p_action='hide' and v_state.archived_at is null then
+  if p_action='hide' and (v_state.case_id is null or v_state.archived_at is null) then
     raise exception 'Archive this resolved request before removing it from the list';
   end if;
 
