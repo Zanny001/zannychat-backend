@@ -185,6 +185,7 @@ test('public support replies send a generic push while internal notes never noti
   assert.match(route, /if \(!internalNote\)/);
   assert.match(route, /sendPushToUser/);
   assert.match(route, /type: 'support_reply'/);
+  assert.match(route, /messageId: data/);
   assert.match(route, /Your support request #/);
   assert.match(route, /notification = \{ acceptedByExpo: 0, failed: 0, noTokens: true, skipped: internalNote \}/);
   assert.doesNotMatch(route, /body: body\.slice|body: body,/);
