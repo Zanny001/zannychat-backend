@@ -151,3 +151,13 @@ test('support assignee directory is limited to enabled support staff and audited
   assert.match(migration, /SECURITY INVOKER/i);
   assert.match(migration, /to service_role/);
 });
+
+test('support case detail includes the private lifecycle timeline for authorized staff', () => {
+  assert.match(route, /list_admin_support_events/);
+  assert.match(route, /eventCount/);
+  const migration = fs.readFileSync(require.resolve('../supabase/migrations/20261209165700_support_case_timeline.sql'), 'utf8');
+  assert.match(migration, /private\.platform_support_events/);
+  assert.match(migration, /e\.case_id=p_case_id/);
+  assert.match(migration, /SECURITY INVOKER/i);
+  assert.match(migration, /to service_role/);
+});
