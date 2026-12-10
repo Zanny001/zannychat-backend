@@ -115,6 +115,7 @@ test('reconciles a pending payout only after Paystack verifies reference, amount
   assert.equal(state.cutoff.value, new Date(Date.parse('2026-11-23T10:10:00.000Z') - DEFAULT_RECONCILIATION_AGE_MS).toISOString());
   assert.equal(state.statuses.column, 'status');
   assert.deepEqual(state.statuses.values, ['requested', 'processing', 'paid']);
+  assert.equal(state.order.column, 'updated_at');
   assert.equal(state.limit, MAX_RECONCILIATION_BATCH);
   assert.deepEqual(state.beneficiaryLookups[0], {
     columns: 'provider_recipient_code',
