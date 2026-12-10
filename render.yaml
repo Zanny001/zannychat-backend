@@ -28,6 +28,14 @@ services:
         sync: false
       - key: TURN_CREDENTIAL_TTL_SECONDS
         value: '3600'
+      - key: ZANNYPAY_PARTNER_API_ENABLED
+        value: 'false'
+      - key: ZANNYPAY_PARTNER_BASE_URL
+        value: https://zannypay-backend.onrender.com/api/v1
+      - key: ZANNYPAY_PARTNER_KEY_ID
+        sync: false
+      - key: ZANNYPAY_PARTNER_HMAC_SECRET
+        sync: false
       - key: PAYSTACK_SECRET_KEY
         sync: false
       - key: PAYSTACK_WEBHOOK_SECRET
