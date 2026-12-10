@@ -114,7 +114,7 @@ router.post('/payouts/:payoutId/decision', requirePayoutReviewAdmin, async (req,
     if (decision === 'reject') return res.json({ review: data, payout: { status: 'cancelled', reviewStatus: 'rejected' } });
 
     const payout = await submitApprovedCreatorPayout(req.params.payoutId);
-    return res.status(payout.reconciliationPending ? 202 : 200).json({ review: data, payout });
+    return res.status(payout.reconciliationPending || payout.submissionBlocked ? 202 : 200).json({ review: data, payout });
   } catch (error) {
     console.error('[live-payout-review] payout decision failed:', error?.message || error);
     return res.status(503).json({ error: 'Could not complete the creator payout review decision' });
