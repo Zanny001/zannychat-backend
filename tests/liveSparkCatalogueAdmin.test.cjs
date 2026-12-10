@@ -46,7 +46,7 @@ test('LIVE economy admin setup keeps the audit actor separate from independent l
   assert.match(adminAccessDoc, /not a password, login credential, or authorization grant by itself/);
   assert.match(adminAccessDoc, /ADMIN_AUTH_USERS/);
   assert.match(adminAccessDoc, /LIVE_ECONOMY_ADMIN_USER_IDS is deprecated/);
-  assert.match(adminAccessDoc, /not inherited from `finance\\.economy\\.manage`/);
+  assert.ok(adminAccessDoc.includes("not inherited from `finance.economy.manage`"));
   assert.match(adminAccessDoc, /legacy `LIVE_PAYOUT_ADMIN_USER_IDS` environment-variable allowlist is not an authorization source/);
   assert.match(adminAccessDoc, /finance.payouts.review/);
   assert.doesNotMatch(adminAccessDoc, /service-role key.*allowlist/i);
