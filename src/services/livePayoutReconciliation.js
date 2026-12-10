@@ -39,6 +39,7 @@ async function reconcilePendingCreatorPayouts({
   supabase,
   fetchImpl = fetch,
   partnerRequest,
+  submitPartnerRequest,
   secret = process.env.PAYSTACK_SECRET_KEY,
   now = new Date(),
   minimumAgeMs = DEFAULT_RECONCILIATION_AGE_MS,
@@ -53,7 +54,7 @@ async function reconcilePendingCreatorPayouts({
   const cutoff = new Date(now.getTime() - minimumAgeMs).toISOString();
   const { data: payouts, error: queryError } = await supabase
     .from('live_creator_payouts')
-    .select('id,creator_id,beneficiary_id,provider,provider_reference,amount_minor,currency,status,requested_at,updated_at')
+    .select('id,creator_id,beneficiary_id,provider,provider_reference,amount_minor,currency,status,review_status,requested_at,updated_at')
     .in('status', ['requested', 'processing', 'paid'])
     .lt('requested_at', cutoff)
     .order('updated_at', { ascending: true })
@@ -63,7 +64,25 @@ async function reconcilePendingCreatorPayouts({
   const summary = { skipped: false, scanned: Array.isArray(payouts) ? payouts.length : 0, reconciled: 0, pending: 0, errors: 0 };
   for (const payout of Array.isArray(payouts) ? payouts : []) {
     try {
+      if (payout.provider === 'zannypay' && payout.review_status !== 'approved') {
+        summary.pending += 1;
+        continue;
+      }
       if (payout.provider === 'zannypay') {
+        if (payout.review_status === 'approved' && payout.status === 'requested'
+            && process.env.ZANNYPAY_PARTNER_API_ENABLED === 'true') {
+          const submit = require('../services/liveCreatorPayoutSubmission').submitApprovedCreatorPayout;
+          const submitRequest = submitPartnerRequest || require('../utils/zannyPayPartnerClient').zannyPayPartnerRequest;
+          const submission = await submit(payout.id, { db: supabase, partnerRequest: submitRequest });
+          if (submission.submissionBlocked) {
+            summary.pending += 1;
+            continue;
+          }
+          if (submission.status === 'failed') {
+            summary.reconciled += 1;
+            continue;
+          }
+        }
         const request = partnerRequest || require('../utils/zannyPayPartnerClient').zannyPayPartnerRequest;
         const result = await request('/partner/payouts/' + encodeURIComponent(String(payout.id)));
         if (String(result?.payoutId || '') !== String(payout.id)

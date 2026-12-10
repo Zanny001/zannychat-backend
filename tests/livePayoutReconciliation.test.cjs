@@ -20,7 +20,12 @@ function fakeSupabase(payouts, recipientCode = 'RCP_test') {
           maybeSingle: async () => {
             state.beneficiaryLookups.push(lookup);
             return {
-              data: recipientCode ? { provider_recipient_code: recipientCode } : null,
+              data: recipientCode ? {
+                provider_recipient_code: recipientCode,
+                provider: 'zannypay',
+                provider_beneficiary_token: 'b'.repeat(64),
+                status: 'verified',
+              } : null,
               error: null,
             };
           },
@@ -30,6 +35,8 @@ function fakeSupabase(payouts, recipientCode = 'RCP_test') {
       assert.equal(table, 'live_creator_payouts');
       const query = {
         select(columns) { state.columns = columns; return query; },
+        eq() { return query; },
+        maybeSingle: async () => ({ data: payouts[0] || null, error: null }),
         in(column, values) { state.statuses = { column, values }; return query; },
         lt(column, value) { state.cutoff = { column, value }; return query; },
         order(column, options) { state.order = { column, options }; return query; },
@@ -67,6 +74,7 @@ function makePayout(overrides = {}) {
     amount_minor: 250000,
     currency: 'NGN',
     status: 'requested',
+    review_status: 'approved',
     requested_at: '2026-11-23T10:00:00.000Z',
     ...overrides,
   };
@@ -164,6 +172,55 @@ test('does not mutate a payout when verified amount or currency differs', async 
 });
 
 
+test('retries an approved payout submission with the same idempotency key before status reconciliation', async () => {
+  const payout = makePayout({ provider: 'zannypay', review_status: 'approved' });
+  const { supabase, state } = fakeSupabase([payout]);
+  process.env.ZANNYPAY_PARTNER_API_ENABLED = 'true';
+  process.env.ZANNYPAY_PARTNER_BASE_URL = 'https://zannypay-backend.onrender.com/api/v1';
+  process.env.ZANNYPAY_PARTNER_KEY_ID = 'zannychat-prod-key';
+  process.env.ZANNYPAY_PARTNER_HMAC_SECRET = 'a'.repeat(64);
+  let submitCalls = 0;
+  let statusCalls = 0;
+  const summary = await reconcilePendingCreatorPayouts({
+    supabase,
+    secret: 'test-secret',
+    submitPartnerRequest: async (path, options) => {
+      submitCalls += 1;
+      assert.equal(path, '/partner/payouts');
+      assert.equal(options.body.idempotencyKey, 'zannychat-payout-payout-1');
+      return { payoutId: 'payout-1', status: 'pending', reference: 'zanny-payout-123', amountKobo: 250000, currency: 'NGN' };
+    },
+    partnerRequest: async (path) => {
+      statusCalls += 1;
+      assert.equal(path, '/partner/payouts/payout-1');
+      return { payoutId: 'payout-1', status: 'pending', reference: 'zanny-payout-123', amountKobo: 250000, currency: 'NGN' };
+    },
+    now: new Date('2026-11-23T10:10:00.000Z'),
+    minimumAgeMs: 0,
+    logger: { info() {}, warn() {} },
+  });
+  assert.equal(summary.reconciled, 1);
+  assert.equal(submitCalls, 1);
+  assert.equal(statusCalls, 1);
+  assert.equal(state.updates.length, 2);
+});
+
+test('does not reconcile or fail a ZannyPay payout while it is awaiting finance review', async () => {
+  const payout = makePayout({ provider: 'zannypay', review_status: 'pending' });
+  const { supabase, state } = fakeSupabase([payout]);
+  let calls = 0;
+  const summary = await reconcilePendingCreatorPayouts({
+    supabase,
+    secret: null,
+    partnerRequest: async () => { calls += 1; throw new Error('must not call provider'); },
+    logger: { info() {}, warn() {} },
+  });
+  assert.equal(summary.pending, 1);
+  assert.equal(summary.errors, 0);
+  assert.equal(calls, 0);
+  assert.equal(state.updates.length, 0);
+});
+
 test('reconciles ZannyPay partner payouts by stable payout ID and exact amount', async () => {
   const payout = makePayout({ provider: 'zannypay' });
   const { supabase, state } = fakeSupabase([payout]);
@@ -231,9 +288,16 @@ test('does not settle a ZannyPay payout when its returned amount or payout ID di
   assert.equal(state.updates.length, 0);
 });
 
-test('reconciliation stays disabled without Paystack credentials', async () => {
+test('reconciliation stays disabled without Paystack or ZannyPay partner credentials', async () => {
   const { supabase } = fakeSupabase([]);
+  const keys = ['ZANNYPAY_PARTNER_API_ENABLED', 'ZANNYPAY_PARTNER_BASE_URL', 'ZANNYPAY_PARTNER_KEY_ID', 'ZANNYPAY_PARTNER_HMAC_SECRET'];
+  const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+  keys.forEach((key) => { delete process.env[key]; });
   const summary = await reconcilePendingCreatorPayouts({ supabase, secret: '' });
+  keys.forEach((key) => {
+    if (previous[key] === undefined) delete process.env[key];
+    else process.env[key] = previous[key];
+  });
   assert.deepEqual(summary, { skipped: true, reason: 'paystack_not_configured' });
 });
 
