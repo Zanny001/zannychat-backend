@@ -85,7 +85,26 @@ The effective date is in the future relative to this review date. Do not apply t
 
 Official announcement: https://www.finance.gov.ng/post?slug=FEDERAL+GOVERNMENT+APPROVES
 
-## 5. Activation controls
+## 5. Paystack webhook-signing readiness
+
+The backend verifies the timestamped `Paystack-Signature` header with `PAYSTACK_WEBHOOK_SECRET` (and the optional previous secret during rotation). It supports the legacy `X-Paystack-Signature` header with `PAYSTACK_SECRET_KEY` only while Paystack is still sending the legacy header.
+
+The current Render environment contains `PAYSTACK_SECRET_KEY` but does not contain `PAYSTACK_WEBHOOK_SECRET` or `PAYSTACK_WEBHOOK_SECRET_PREVIOUS`. This means the server can verify legacy signatures, but it is not ready to verify timestamped signing-secret webhooks. If a signing secret has already been generated in the Paystack Dashboard, Paystack sends the timestamped header and the current backend will reject it until the matching secret is deployed. Do not generate or rotate the signing secret without first coordinating the secret deployment.
+
+Before switching to timestamped signatures:
+1. Generate separate test-mode and live-mode webhook signing secrets in Paystack Dashboard.
+2. Add the matching secret to the corresponding Render environment as `PAYSTACK_WEBHOOK_SECRET`; during rotation, temporarily retain the previous value in `PAYSTACK_WEBHOOK_SECRET_PREVIOUS`.
+3. Confirm the endpoint verifies the timestamped header using the exact raw body and a five-minute timestamp tolerance.
+4. Trigger test-mode payment, refund and transfer events; confirm HTTP 200 and the expected ledger reconciliation.
+5. Only then enable risk-webhook readiness for the relevant purchase provider.
+
+Never paste either signing secret into ChatGPT, GitHub issues, logs or source code.
+
+Sources (official Paystack):
+- Webhook signing secrets and legacy header transition: https://paystack.com/docs/payments/webhooks/
+- Restricted API keys and webhook signing secrets: https://support.paystack.com/en/articles/11633026
+
+## 6. Activation controls
 
 Until the above is approved and tested:
 - Keep `LIVE_CREATOR_REVENUE_SETTLEMENT_READY` false or unset.
