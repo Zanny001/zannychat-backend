@@ -29,7 +29,7 @@ test('existing verified members receive in-app delivery without outbound SMTP', 
 });
 
 test('invitation acceptance still requires verified identity and a separate password', () => {
-  assert.match(route, /user\?\.email_confirmed_at/);
+  assert.match(route, /user\.email_confirmed_at/);
   assert.match(route, /password\.length < 16/);
   assert.match(route, /accept_platform_admin_invite/);
 });
