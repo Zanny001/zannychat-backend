@@ -60,16 +60,6 @@ router.post('/', inviteLimiter, requireAdminSession, async (req, res) => {
         delivery: 'in_app',
       });
     }
-    if (invite.recipient_user_id) {
-      const { error: auditError } = await supabaseAdmin.rpc('record_admin_audit_event', {
-        p_actor_id: req.user.id, p_action: 'platform.staff.invite.resent',
-        p_target_type: 'platform_staff_invite', p_target_id: invite.id,
-        p_reason: 'Refreshed in-app staff invitation availability', p_request_id: req.requestId || null,
-        p_outcome: 'success', p_metadata: { email: invite.email, roleKey: invite.role_key, deliveryMode: 'in_app' },
-      });
-      if (auditError) throw auditError;
-      return res.json({ resent: true, delivery: 'in_app', invitationId: invite.id, expiresAt: invite.expires_at });
-    }
     const inviteUrl = String(process.env.MAIN_APP_URL || 'https://zannychat.vercel.app').replace(/\/+$/, '');
     return res.status(201).json({
       invitation: { id: invite.invite_id, email, fullName, roleKey,
@@ -139,6 +129,16 @@ router.post('/:inviteId/resend', inviteLimiter, requireAdminSession, async (req,
     const invite = (rows || []).find((item) => item.id === inviteId);
     if (!invite || invite.accepted_at || invite.revoked_at || new Date(invite.expires_at).getTime() <= Date.now()) {
       return res.status(409).json({ error: 'Only an unexpired pending invitation can be resent. Create a new invitation if this one has expired.' });
+    }
+    if (invite.recipient_user_id) {
+      const { error: auditError } = await supabaseAdmin.rpc('record_admin_audit_event', {
+        p_actor_id: req.user.id, p_action: 'platform.staff.invite.resent',
+        p_target_type: 'platform_staff_invite', p_target_id: invite.id,
+        p_reason: 'Refreshed in-app staff invitation availability', p_request_id: req.requestId || null,
+        p_outcome: 'success', p_metadata: { email: invite.email, roleKey: invite.role_key, deliveryMode: 'in_app' },
+      });
+      if (auditError) throw auditError;
+      return res.json({ resent: true, delivery: 'in_app', invitationId: invite.id, expiresAt: invite.expires_at });
     }
     const baseUrl = String(process.env.ADMIN_DASHBOARD_URL || 'https://zannychat-admin.vercel.app').replace(new RegExp('/+$'), '');
     const redirectTo = baseUrl + '/staff/accept?inviteId=' + encodeURIComponent(invite.id);
