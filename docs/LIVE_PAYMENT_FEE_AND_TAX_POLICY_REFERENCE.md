@@ -49,7 +49,29 @@ For every provider rail, finance must verify and document:
 
 Do not deduct payout transfer fees, stamp duty, VAT, withholding tax, or any other cost from creator earnings unless a lawful, contractually disclosed and approved policy explicitly assigns that cost. Do not deduct the same provider fee twice.
 
-## 3. Nigerian tax timing
+## 3. Refund and dispute operating constraints
+
+Paystack's current refund guidance states that its original transaction processing charges are non-refundable. Refunds may be deducted from pending payouts or, for eligible registered businesses, the Paystack balance. Refund initiation is not the same as successful completion: track the provider's `refund.pending`, `refund.processing`, `refund.processed` and `refund.failed` notifications and reconcile the final provider status before releasing or reversing any held Sparks or creator earnings.
+
+From 15 October 2026, Paystack's published refund guidance applies a one-year refund window to card, bank-transfer, mobile-money and other payment channels. The same one-year age restriction applies to disputes. The exact eligibility of each transaction must be checked with Paystack before creating a refund or dispute response.
+
+Paystack provides API operations to create full or partial refunds, list/fetch refunds, list/fetch disputes, obtain a signed evidence-upload URL, add dispute evidence, update a dispute and resolve it. A dispute evidence workflow needs a private receipts repository and must submit only verified purchase/delivery evidence. Do not put customer email, phone, identity or receipt contents into the general-purpose risk queue or client logs.
+
+Sources (official Paystack):
+- Refund API: https://paystack.com/docs/api/refund/
+- Refund notifications and partial refunds: https://docs-v2.paystack.com/docs/payments/refunds/
+- Refund windows and non-refundable transaction fees: https://support.paystack.com/en/articles/2127106
+- Dispute API: https://paystack.com/docs/api/dispute/
+- Dispute operations guide: https://docs-v2.paystack.com/docs/payments/manage-disputes/
+
+Creator accounting boundary:
+- Reverse the eligible creator earnings attributable to a confirmed refund using the original earning snapshots and actual refunded amount.
+- Keep non-refundable provider charges visible as a platform settlement cost unless a separately approved and lawful contract explicitly assigns them elsewhere.
+- Do not reverse earnings when a refund is merely pending or processing; hold the affected balance until the provider confirms the final result.
+- A failed refund must restore the appropriate held amount and must not leave creator earnings permanently reversed.
+- Never treat a dispute as a refund until the provider confirms its resolution and any resulting refund.
+
+## 4. Nigerian tax timing
 
 The Federal Ministry of Finance announced three 2026 tax instruments signed on 30 November 2026, with an effective date of 1 January 2027. The instruments include the VAT (Modification) Order 2026, Deduction of Tax at Source (Withholding) Regulations 2026 and Income Tax (Significant Economic Presence) Order 2026.
 
@@ -63,7 +85,26 @@ The effective date is in the future relative to this review date. Do not apply t
 
 Official announcement: https://www.finance.gov.ng/post?slug=FEDERAL+GOVERNMENT+APPROVES
 
-## 4. Activation controls
+## 5. Paystack webhook-signing readiness
+
+The backend verifies the timestamped `Paystack-Signature` header with `PAYSTACK_WEBHOOK_SECRET` (and the optional previous secret during rotation). It supports the legacy `X-Paystack-Signature` header with `PAYSTACK_SECRET_KEY` only while Paystack is still sending the legacy header.
+
+The Render service's direct environment-variable listing contains `PAYSTACK_SECRET_KEY` but does not list `PAYSTACK_WEBHOOK_SECRET` or `PAYSTACK_WEBHOOK_SECRET_PREVIOUS`. Render's listing omits variables inherited from linked environment groups, so those groups must also be checked before declaring the signing secret absent. The backend can verify legacy signatures with the API secret, but it cannot verify timestamped signing-secret webhooks unless the matching `whsec_` value is available to the process. If a signing secret has already been generated in the Paystack Dashboard but is not available to the process, Paystack's timestamped events will be rejected. Do not generate or rotate the signing secret without first coordinating the secret deployment.
+
+Before switching to timestamped signatures:
+1. Generate separate test-mode and live-mode webhook signing secrets in Paystack Dashboard.
+2. Add the matching secret to the corresponding Render environment as `PAYSTACK_WEBHOOK_SECRET`; during rotation, temporarily retain the previous value in `PAYSTACK_WEBHOOK_SECRET_PREVIOUS`.
+3. Confirm the endpoint verifies the timestamped header using the exact raw body and a five-minute timestamp tolerance.
+4. Trigger test-mode payment, refund and transfer events; confirm HTTP 200 and the expected ledger reconciliation.
+5. Only then enable risk-webhook readiness for the relevant purchase provider.
+
+Never paste either signing secret into ChatGPT, GitHub issues, logs or source code.
+
+Sources (official Paystack):
+- Webhook signing secrets and legacy header transition: https://paystack.com/docs/payments/webhooks/
+- Restricted API keys and webhook signing secrets: https://support.paystack.com/en/articles/11633026
+
+## 6. Activation controls
 
 Until the above is approved and tested:
 - Keep `LIVE_CREATOR_REVENUE_SETTLEMENT_READY` false or unset.
