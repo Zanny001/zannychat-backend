@@ -1,37 +1,45 @@
 # LIVE economy administrator authorization
 
-The LIVE Sparks catalogue, reward-policy, and economy-reconciliation APIs require an independent administrator session AND an explicit backend allowlist entry. The login credentials are not the Supabase login used by the ZannyChat app.
+LIVE Sparks catalogue, creator reward-policy, and economy-reconciliation routes require an independent administrator session and the appropriate platform finance permission. They no longer use a second LIVE_ECONOMY_ADMIN_USER_IDS allowlist check.
 
-## Existing audit actor UUID
+## Audit actor identity
 
-The database audit RPCs record an internal UUID in the admin_id / created_by fields. This UUID is an audit actor reference only; it is not used to authenticate the administrator.
+The admin session's adminId is an internal UUID used for audit attribution. It must correspond to an enabled row in private.platform_admin_staff. It is not a password, login credential, or authorization grant by itself.
 
-1. Open the ZannyChat Supabase project dashboard and select SQL Editor.
-2. Run the following query for the existing account UUID that is already authorized for LIVE economy administration:
+To confirm the existing account UUID in a trusted Supabase SQL session:
 
 ```sql
 select id from auth.users where lower(email) = lower('YOUR_EXISTING_ZANNYCHAT_ACCOUNT_EMAIL');
 ```
 
-3. Confirm that this is the intended audit actor UUID. Do not use a display name or email as the UUID.
+The account must also have an enabled platform staff record and the required role permissions.
 
-## Backend environment
+## Finance permission model
 
-Keep LIVE_ECONOMY_ADMIN_USER_IDS as a comma-separated list of UUIDs for authorized audit actors. The existing authorized UUID can remain in this list. This is a second authorization check, not a login mechanism.
+- finance.economy.read: view reward policies, creator tier history, and aggregate economy reconciliation.
+- finance.economy.manage: create policy drafts, assign creator reward tiers, and perform other economy management actions.
+- finance.economy.manage is granted only to the existing super_admin role.
+- finance.payouts.review and any payout-execution permission remain separate. Economy management does not grant payout access.
+
+If the dashboard reports access restricted, verify the independent session, the enabled platform staff record, and the required finance permission. Do not add the account to a duplicate UUID allowlist as a workaround.
+
+## Independent login configuration
 
 Configure the independent credentials described in docs/INDEPENDENT_ADMIN_AUTH.md:
 
 - ADMIN_AUTH_JWT_SECRET: a strong random signing secret.
-- ADMIN_AUTH_USERS: JSON records containing a dedicated admin email, the existing audit actor UUID, and a salted scrypt password hash.
+- ADMIN_AUTH_USERS: JSON records containing the dedicated admin email, audit actor UUID, and salted scrypt password hash.
 
-Generate the password hash locally with scripts/generate-admin-password-hash.cjs. Do not commit it or send it in chat. Store ADMIN_AUTH_JWT_SECRET and ADMIN_AUTH_USERS only in Render environment settings.
+Generate the password hash locally with scripts/generate-admin-password-hash.cjs. The script prompts interactively. Do not commit it or send it in chat. Store ADMIN_AUTH_JWT_SECRET and ADMIN_AUTH_USERS only in Render environment settings.
 
-## Permission separation
+LIVE_ECONOMY_ADMIN_USER_IDS is deprecated for the finance routes described here. Existing Render values can remain during cleanup; they are not the authorization source.
 
-Do not set `LIVE_PAYOUT_ADMIN_USER_IDS` to `true`. Payout identity review is a separate permission from Sparks catalogue access and must not be granted by enabling the independent admin login. Do not activate payout transfers or creator withdrawals as part of this authentication change.
+## Payout separation
+
+Do not add an administrator to LIVE_PAYOUT_ADMIN_USER_IDS unless payout-review access has been separately approved. Do not activate payout transfers or creator withdrawals as part of the independent-login or finance-dashboard changes.
 
 ## Safety
 
 - Never put a service-role key, Google service-account JSON, password, password hash, or JWT signing secret in GitHub or browser-visible environment variables.
-- Disable an administrator immediately by setting enabled=false in ADMIN_AUTH_USERS and redeploying the backend.
+- Disable an administrator by setting enabled=false in ADMIN_AUTH_USERS and redeploying the backend.
 - Admin sessions expire after two hours. Rotating ADMIN_AUTH_JWT_SECRET invalidates all outstanding admin sessions.
