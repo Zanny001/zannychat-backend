@@ -50,10 +50,10 @@ async function reconcilePendingCreatorPayouts({
   const cutoff = new Date(now.getTime() - minimumAgeMs).toISOString();
   const { data: payouts, error: queryError } = await supabase
     .from('live_creator_payouts')
-    .select('id,creator_id,beneficiary_id,provider,provider_reference,amount_minor,currency,status,requested_at')
-    .in('status', ['requested', 'processing'])
+    .select('id,creator_id,beneficiary_id,provider,provider_reference,amount_minor,currency,status,requested_at,updated_at')
+    .in('status', ['requested', 'processing', 'paid'])
     .lt('requested_at', cutoff)
-    .order('requested_at', { ascending: true })
+    .order('updated_at', { ascending: true })
     .limit(Math.min(MAX_RECONCILIATION_BATCH, Math.max(1, limit)));
   if (queryError) throw queryError;
 
@@ -69,7 +69,8 @@ async function reconcilePendingCreatorPayouts({
             || !result?.reference) {
           throw new Error('ZannyPay payout status does not match the reserved creator payout');
         }
-        const status = mapZannyPayPayoutStatus(result);
+        let status = mapZannyPayPayoutStatus(result);
+        if (payout.status === 'paid' && status !== 'reversed') status = 'paid';
         if (!status) {
           summary.pending += 1;
           continue;
@@ -90,7 +91,7 @@ async function reconcilePendingCreatorPayouts({
           .update(update)
           .eq('id', String(payout.id))
           .eq('provider', 'zannypay')
-          .in('status', ['requested', 'processing'])
+          .in('status', ['requested', 'processing', 'paid'])
           .select('id,status')
           .maybeSingle();
         if (error) throw error;
@@ -131,7 +132,8 @@ async function reconcilePendingCreatorPayouts({
         throw new Error('Verified Paystack transfer does not match the reserved payout and beneficiary');
       }
 
-      const status = mapPaystackTransferStatus(transfer.status);
+      let status = mapPaystackTransferStatus(transfer.status);
+      if (payout.status === 'paid' && status !== 'reversed') status = 'paid';
       if (!status) {
         summary.pending += 1;
         continue;
@@ -155,7 +157,7 @@ async function reconcilePendingCreatorPayouts({
         .from('live_creator_payouts')
         .update(update)
         .eq('provider_reference', String(payout.provider_reference))
-        .in('status', ['requested', 'processing'])
+        .in('status', ['requested', 'processing', 'paid'])
         .select('id,status')
         .maybeSingle();
       if (error) throw error;
