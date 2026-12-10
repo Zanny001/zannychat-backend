@@ -8,11 +8,15 @@ const webhook = fs.readFileSync(path.join(__dirname, '../src/routes/paystackCrea
 const signatureVerifier = fs.readFileSync(path.join(__dirname, '../src/utils/paystackWebhookSignature.cjs'), 'utf8');
 const index = fs.readFileSync(path.join(__dirname, '../src/index.js'), 'utf8');
 const verificationRequestMigration = fs.readFileSync(
-  path.join(__dirname, '../supabase/migrations/20261209084500_live_creator_payout_review_requests.sql'),
+  path.join(__dirname, '../supabase/migrations/20261210150249_live_creator_payout_review_requests.sql'),
   'utf8',
 );
 const migration = fs.readFileSync(
   path.join(__dirname, '../supabase/migrations/20261123190000_live_creator_payout_reservations.sql'),
+  'utf8',
+);
+const migrationWorkflow = fs.readFileSync(
+  path.join(__dirname, '../.github/workflows/apply-live-creator-payout-review-migration.yml'),
   'utf8',
 );
 
@@ -84,4 +88,7 @@ test('creators can request payout verification without submitting identity docum
   assert.match(verificationRequestMigration, /REVOKE ALL ON FUNCTION public\.request_live_creator_payout_profile_review/);
   assert.match(verificationRequestMigration, /GRANT EXECUTE ON FUNCTION public\.request_live_creator_payout_profile_review\(uuid\)[\s\S]*TO service_role/);
   assert.doesNotMatch(route.slice(route.indexOf("router.post('/verification/request'"), route.indexOf("router.get('/eligibility'")), /bvn|nin|identityDocument|accountNumber/i);
+  assert.match(migrationWorkflow, /EXPECTED="20261210150249"/);
+  assert.match(migrationWorkflow, /supabase migration list --linked/);
+  assert.doesNotMatch(migrationWorkflow, /supabase db push --linked/);
 });
