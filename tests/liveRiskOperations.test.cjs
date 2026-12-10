@@ -17,7 +17,7 @@ test('LIVE risk operations exposes only open, unmatched and failed provider risk
   assert.match(route, /\['open', 'unmatched', 'failed'\]/);
   assert.match(route, /provider_due_at/);
   assert.match(route, /\.limit\(100\)/);
-  assert.match(route, /status: 403/);
+  assert.match(route, /res\\.status\\(403\\)/);
 });
 
 test('LIVE risk operations route is mounted under the admin namespace', () => {
