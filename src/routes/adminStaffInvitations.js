@@ -140,23 +140,15 @@ router.post('/:inviteId/resend', inviteLimiter, requireAdminSession, async (req,
       if (auditError) throw auditError;
       return res.json({ resent: true, delivery: 'in_app', invitationId: invite.id, expiresAt: invite.expires_at });
     }
-    const baseUrl = String(process.env.ADMIN_DASHBOARD_URL || 'https://zannychat-admin.vercel.app').replace(new RegExp('/+$'), '');
-    const redirectTo = baseUrl + '/staff/accept?inviteId=' + encodeURIComponent(invite.id);
-    const { error: deliveryError } = await supabaseAdmin.auth.signInWithOtp({
-      email: invite.email, options: { emailRedirectTo: redirectTo, shouldCreateUser: false },
-    });
-    if (deliveryError) {
-      console.warn('[admin-staff-invites] resend email failed:', deliveryError.message || deliveryError);
-      return res.status(502).json({ error: 'The invitation remains pending, but its email could not be resent. Check Supabase Auth email delivery and retry.' });
-    }
     const { error: auditError } = await supabaseAdmin.rpc('record_admin_audit_event', {
       p_actor_id: req.user.id, p_action: 'platform.staff.invite.resent',
       p_target_type: 'platform_staff_invite', p_target_id: invite.id,
-      p_reason: 'Resent staff invitation email', p_request_id: req.requestId || null,
-      p_outcome: 'success', p_metadata: { email: invite.email, roleKey: invite.role_key },
+      p_reason: 'Refreshed manual verified-account onboarding instructions', p_request_id: req.requestId || null,
+      p_outcome: 'success', p_metadata: { email: invite.email, roleKey: invite.role_key, deliveryMode: 'manual_verified_account' },
     });
     if (auditError) throw auditError;
-    return res.json({ resent: true, invitationId: invite.id, expiresAt: invite.expires_at });
+    const inviteUrl = String(process.env.MAIN_APP_URL || 'https://zannychat.vercel.app').replace(/\/+$/, '');
+    return res.json({ resent: true, delivery: 'manual_verified_account', inviteUrl, invitationId: invite.id, expiresAt: invite.expires_at });
   } catch (error) {
     console.error('[admin-staff-invites] resend failed:', error?.message || error);
     return res.status(503).json({ error: 'The invitation email could not be resent.' });
