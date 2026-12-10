@@ -24,8 +24,12 @@ test('package activation and deactivation are audited and service-role-only', ()
   assert.match(migration, /GRANT EXECUTE ON FUNCTION public\.set_live_spark_package_active[\s\S]*TO service_role/);
 });
 
-test('catalogue admin API is allowlisted, rate-limited and requires explicit state-change confirmation', () => {
-  assert.match(route, /LIVE_ECONOMY_ADMIN_USER_IDS/);
+test('catalogue admin API is finance-RBAC gated, rate-limited and requires explicit state-change confirmation', () => {
+  assert.match(route, /has_platform_admin_permission/);
+  assert.match(route, /finance\\.economy\\.read/);
+  assert.match(route, /finance\\.economy\\.manage/);
+  assert.match(route, /requireFinancePermission/);
+  assert.doesNotMatch(route, /LIVE_ECONOMY_ADMIN_USER_IDS/);
   assert.match(route, /makeLimiter/);
   assert.match(route, /ACTIVATE_SPARKS_PACKAGE/);
   assert.match(route, /DEACTIVATE_SPARKS_PACKAGE/);
@@ -38,11 +42,11 @@ test('catalogue admin API is allowlisted, rate-limited and requires explicit sta
 test('LIVE economy admin setup keeps the audit actor separate from independent login and payout review', () => {
   assert.match(adminAccessDoc, /select id[\s\S]*from auth\.users/);
   assert.match(adminAccessDoc, /LIVE_ECONOMY_ADMIN_USER_IDS/);
-  assert.match(adminAccessDoc, /audit actor reference only/);
-  assert.match(adminAccessDoc, /not used to authenticate the administrator/);
+  assert.match(adminAccessDoc, /internal UUID used for audit attribution/);
+  assert.match(adminAccessDoc, /not a password, login credential, or authorization grant by itself/);
   assert.match(adminAccessDoc, /ADMIN_AUTH_USERS/);
-  assert.match(adminAccessDoc, /comma-separated list of UUIDs/);
-  assert.match(adminAccessDoc, /Do not set `LIVE_PAYOUT_ADMIN_USER_IDS` to `true`/);
-  assert.match(adminAccessDoc, /separate permission from Sparks catalogue access/);
+  assert.match(adminAccessDoc, /LIVE_ECONOMY_ADMIN_USER_IDS is deprecated/);
+  assert.match(adminAccessDoc, /payout-review access has been separately approved/);
+  assert.match(adminAccessDoc, /finance.payouts.review/);
   assert.doesNotMatch(adminAccessDoc, /service-role key.*allowlist/i);
 });
