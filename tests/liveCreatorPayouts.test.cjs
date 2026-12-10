@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const route = fs.readFileSync(path.join(__dirname, '../src/routes/liveCreatorPayouts.js'), 'utf8');
 const partnerClient = fs.readFileSync(path.join(__dirname, '../src/utils/zannyPayPartnerClient.js'), 'utf8');
 const webhook = fs.readFileSync(path.join(__dirname, '../src/routes/paystackCreatorPayoutWebhook.js'), 'utf8');
-const migration = fs.readFileSync(
+const partnerMigration = fs.readFileSync(\n  path.join(__dirname, '../supabase/migrations/20261210190000_live_payouts_use_zannypay_partner.sql'),\n  'utf8',\n);\nconst migration = fs.readFileSync(
   path.join(__dirname, '../supabase/migrations/20261123190000_live_creator_payout_reservations.sql'),
   'utf8',
 );
@@ -54,5 +54,5 @@ test('approved payout amount and stable payout ID are passed to ZannyPay without
 
 test('legacy Paystack webhook remains scoped to old Paystack payouts while ZannyPay payouts reconcile by partner status', () => {
   assert.match(webhook, /payout\.provider !== 'paystack'/);
-  assert.match(route, /provider: 'zannypay'/);
+  assert.match(route, /provider: 'zannypay'/);\n  assert.match(partnerMigration, /provider_beneficiary_token/);\n  assert.match(partnerMigration, /'paystack', 'zannypay'/);
 });
