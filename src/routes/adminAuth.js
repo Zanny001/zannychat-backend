@@ -36,9 +36,9 @@ router.post('/login', loginLimiter, async (req, res) => {
   const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
   const password = typeof req.body?.password === 'string' ? req.body.password : '';
   if (!email || email.length > 254 || password.length < 16 || password.length > 256) return res.status(400).json({ error: 'Enter a valid administrator email and password' });
-  let admin = null;
+  let admin = configuredAdmins().find((entry) => entry.email.toLowerCase() === email) || null;
   let credentialHash = null;
-  if (supabaseAdmin) {
+  if (!admin && supabaseAdmin) {
     try {
       const { data: rows, error } = await supabaseAdmin.rpc('get_platform_admin_credential', { p_email: email });
       if (error) throw error;
@@ -52,7 +52,6 @@ router.post('/login', loginLimiter, async (req, res) => {
       return res.status(503).json({ error: 'Administrator identity service is temporarily unavailable' });
     }
   }
-  if (!admin) admin = configuredAdmins().find((entry) => entry.email.toLowerCase() === email) || null;
   // Run a scrypt operation for unknown users too, reducing account-enumeration timing differences.
   const dummy = 'scrypt$32768$8$1
   if (!supabaseAdmin) return res.status(503).json({ error: 'Administrator session registry is unavailable' });
