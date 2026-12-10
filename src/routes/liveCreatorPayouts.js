@@ -219,9 +219,15 @@ router.post('/request', async (req, res) => {
         throw error;
       }
 
-      await supabaseAdmin.from('live_creator_payouts')
+      const { error: providerMarkError } = await supabaseAdmin.from('live_creator_payouts')
         .update({ provider: 'zannypay', updated_at: new Date().toISOString() })
         .eq('id', payout.id).eq('status', 'requested');
+      if (providerMarkError) {
+        await supabaseAdmin.from('live_creator_payouts')
+          .update({ status: 'failed', failure_code: 'partner_provider_not_ready', failure_message: 'ZannyPay provider configuration could not be recorded', updated_at: new Date().toISOString() })
+          .eq('id', payout.id).eq('status', 'requested');
+        throw providerMarkError;
+      }
       const transfer = await zannyPayPartnerRequest('/partner/payouts', {
         method: 'POST',
         body: {
