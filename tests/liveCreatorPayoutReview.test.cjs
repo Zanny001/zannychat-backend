@@ -11,12 +11,12 @@ const migration = fs.readFileSync(
 const index = fs.readFileSync(path.join(__dirname, '../src/index.js'), 'utf8');
 const migrationWorkflow = fs.readFileSync(path.join(__dirname, '../.github/workflows/apply-live-creator-payout-review-migration.yml'), 'utf8');
 
-test('payout review administration uses independent admin sessions and the staff permission registry', () => {
+test('payout review administration uses independent admin sessions and the dedicated staff permission', () => {
   assert.match(route, /requireAdminSession/);
   assert.match(route, /router\.use\(requireAdminSession/);
   assert.match(route, /has_platform_admin_permission/);
   assert.match(route, /finance\.payouts\.review/);
-  assert.match(route, /finance\.economy\.manage/);
+  assert.doesNotMatch(route, /finance\.economy\.manage/);
   assert.doesNotMatch(route, /LIVE_PAYOUT_ADMIN_USER_IDS/);
   assert.doesNotMatch(route, /payoutReviewAdminIds/);
 });
@@ -26,7 +26,7 @@ test('the access probe reports only the current administrator permission result'
   assert.match(route, /isAdmin: await hasPayoutReviewPermission\(req\.user\?\.id\)/);
 });
 
-test('only staff with payout review or finance management permission can access the queue and submit decisions', () => {
+test('only staff with payout review permission can access the queue and submit decisions', () => {
   assert.match(route, /router\.get\('\/queue', requirePayoutReviewAdmin/);
   assert.match(route, /router\.post\('\/:creatorId', requirePayoutReviewAdmin/);
   assert.match(route, /verificationReference\.trim\(\)/);
