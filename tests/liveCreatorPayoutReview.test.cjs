@@ -67,7 +67,7 @@ test('creator payout review migration is guarded by an exact pending-set check a
   assert.match(migrationWorkflow, /workflow_dispatch/);
   assert.match(migrationWorkflow, /confirm_production_apply/);
   assert.match(migrationWorkflow, /default: false/);
-  assert.match(migrationWorkflow, /EXPECTED="20261209084500"/);
+  assert.match(migrationWorkflow, /EXPECTED="20261210150249"/);
   assert.match(migrationWorkflow, /supabase db push --dry-run --linked/);
   assert.match(migrationWorkflow, /supabase db push --linked --yes/);
   assert.match(migrationWorkflow, /if: inputs\.confirm_production_apply == true/);
