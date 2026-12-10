@@ -49,7 +49,29 @@ For every provider rail, finance must verify and document:
 
 Do not deduct payout transfer fees, stamp duty, VAT, withholding tax, or any other cost from creator earnings unless a lawful, contractually disclosed and approved policy explicitly assigns that cost. Do not deduct the same provider fee twice.
 
-## 3. Nigerian tax timing
+## 3. Refund and dispute operating constraints
+
+Paystack's current refund guidance states that its original transaction processing charges are non-refundable. Refunds may be deducted from pending payouts or, for eligible registered businesses, the Paystack balance. Refund initiation is not the same as successful completion: track the provider's `refund.pending`, `refund.processing`, `refund.processed` and `refund.failed` notifications and reconcile the final provider status before releasing or reversing any held Sparks or creator earnings.
+
+From 15 October 2026, Paystack's published refund guidance applies a one-year refund window to card, bank-transfer, mobile-money and other payment channels. The same one-year age restriction applies to disputes. The exact eligibility of each transaction must be checked with Paystack before creating a refund or dispute response.
+
+Paystack provides API operations to create full or partial refunds, list/fetch refunds, list/fetch disputes, obtain a signed evidence-upload URL, add dispute evidence, update a dispute and resolve it. A dispute evidence workflow needs a private receipts repository and must submit only verified purchase/delivery evidence. Do not put customer email, phone, identity or receipt contents into the general-purpose risk queue or client logs.
+
+Sources (official Paystack):
+- Refund API: https://paystack.com/docs/api/refund/
+- Refund notifications and partial refunds: https://docs-v2.paystack.com/docs/payments/refunds/
+- Refund windows and non-refundable transaction fees: https://support.paystack.com/en/articles/2127106
+- Dispute API: https://paystack.com/docs/api/dispute/
+- Dispute operations guide: https://docs-v2.paystack.com/docs/payments/manage-disputes/
+
+Creator accounting boundary:
+- Reverse the eligible creator earnings attributable to a confirmed refund using the original earning snapshots and actual refunded amount.
+- Keep non-refundable provider charges visible as a platform settlement cost unless a separately approved and lawful contract explicitly assigns them elsewhere.
+- Do not reverse earnings when a refund is merely pending or processing; hold the affected balance until the provider confirms the final result.
+- A failed refund must restore the appropriate held amount and must not leave creator earnings permanently reversed.
+- Never treat a dispute as a refund until the provider confirms its resolution and any resulting refund.
+
+## 4. Nigerian tax timing
 
 The Federal Ministry of Finance announced three 2026 tax instruments signed on 30 November 2026, with an effective date of 1 January 2027. The instruments include the VAT (Modification) Order 2026, Deduction of Tax at Source (Withholding) Regulations 2026 and Income Tax (Significant Economic Presence) Order 2026.
 
@@ -63,7 +85,7 @@ The effective date is in the future relative to this review date. Do not apply t
 
 Official announcement: https://www.finance.gov.ng/post?slug=FEDERAL+GOVERNMENT+APPROVES
 
-## 4. Activation controls
+## 5. Activation controls
 
 Until the above is approved and tested:
 - Keep `LIVE_CREATOR_REVENUE_SETTLEMENT_READY` false or unset.
