@@ -47,6 +47,12 @@ function verify(token) {
         || !Number.isInteger(payload.iat) || payload.iat > now + 30
         || typeof payload.sub !== 'string' || typeof payload.email !== 'string') return null;
     if (typeof payload.sub !== 'string' || typeof payload.email !== 'string') return null;
+    try {
+      const entries = JSON.parse(process.env.ADMIN_AUTH_USERS || '[]');
+      if (Array.isArray(entries) && entries.some((entry) => entry && entry.adminId === payload.sub
+          && typeof entry.email === 'string' && entry.email.toLowerCase() === payload.email.toLowerCase()
+          && entry.enabled === false)) return null;
+    } catch (_) { return null; }
     return { id: payload.sub, email: payload.email, role: 'admin', sessionId: payload.jti,
       sessionVersion: payload.sv === 2 ? 2 : 1,
       sessionRecordId: typeof payload.sid === 'string' ? payload.sid : null };
@@ -57,8 +63,10 @@ async function requireAdminSession(req, res, next) {
   const token = header.startsWith('Bearer ') ? header.slice(7) : null;
   const admin = verify(token);
   if (admin) {
+    const legacyConfigured = configuredAdmins().some((entry) =>
+      entry.adminId === admin.id && entry.email.toLowerCase() === admin.email.toLowerCase());
     let databaseIdentityActive = false;
-    if (supabaseAdmin) {
+    if (!legacyConfigured && supabaseAdmin) {
       try {
         const { data, error } = await supabaseAdmin.rpc('is_platform_admin_identity_active', {
           p_admin_id: admin.id, p_email: admin.email,
@@ -70,8 +78,6 @@ async function requireAdminSession(req, res, next) {
         return res.status(503).json({ error: 'Administrator identity verification is temporarily unavailable' });
       }
     }
-    const legacyConfigured = configuredAdmins().some((entry) =>
-      entry.adminId === admin.id && entry.email.toLowerCase() === admin.email.toLowerCase());
     if (!databaseIdentityActive && !legacyConfigured) {
       return res.status(401).json({ error: 'Administrator access is disabled. Contact a platform owner.' });
     }
