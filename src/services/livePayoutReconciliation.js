@@ -70,7 +70,7 @@ async function reconcilePendingCreatorPayouts({
           throw new Error('ZannyPay payout status does not match the reserved creator payout');
         }
         let status = mapZannyPayPayoutStatus(result);
-        if (payout.status === 'paid' && status !== 'reversed') status = 'paid';
+        if (payout.status === 'paid' && status && status !== 'reversed') status = 'paid';
         if (!status) {
           summary.pending += 1;
           continue;
