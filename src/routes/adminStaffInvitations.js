@@ -70,31 +70,14 @@ router.post('/', inviteLimiter, requireAdminSession, async (req, res) => {
       if (auditError) throw auditError;
       return res.json({ resent: true, delivery: 'in_app', invitationId: invite.id, expiresAt: invite.expires_at });
     }
-    const baseUrl = String(process.env.ADMIN_DASHBOARD_URL || 'https://zannychat-admin.vercel.app').replace(/\/+$/, '');
-    const redirectTo = baseUrl + '/staff/accept?inviteId=' + encodeURIComponent(invite.invite_id);
-    let delivery;
-    const invited = await supabaseAdmin.auth.admin.inviteUserByEmail(email, {
-      data: { admin_staff_invitation: invite.invite_id, full_name: fullName },
-      redirectTo,
+    const inviteUrl = String(process.env.MAIN_APP_URL || 'https://zannychat.vercel.app').replace(/\/+$/, '');
+    return res.status(201).json({
+      invitation: { id: invite.invite_id, email, fullName, roleKey,
+        expiresAt: invite.expires_at, status: 'pending' },
+      delivery: 'manual_verified_account',
+      inviteUrl,
+      deliveryInstructions: 'Share the ZannyChat link with the invitee. They must sign in or register using this exact email address with a verified identity, then open Notifications and review Crown Access.',
     });
-    if (!invited.error) {
-      delivery = 'invitation';
-    } else {
-      // Existing ZannyChat accounts receive a sign-in email instead of a duplicate account.
-      const otp = await supabaseAdmin.auth.signInWithOtp({
-        email, options: { emailRedirectTo: redirectTo, shouldCreateUser: false },
-      });
-      if (otp.error) {
-        await supabaseAdmin.rpc('revoke_platform_admin_invite', {
-          p_actor_id: actorId, p_invite_id: invite.invite_id, p_reason: 'Invitation email delivery failed',
-        }).catch(() => {});
-        console.warn('[admin-staff-invites] email delivery failed:', otp.error.message || invited.error.message);
-        return res.status(502).json({ error: 'The invitation was recorded but email delivery failed. No staff access was granted; retry after checking Supabase Auth email configuration.' });
-      }
-      delivery = 'verification';
-    }
-    return res.status(201).json({ invitation: { id: invite.invite_id, email, fullName, roleKey,
-      expiresAt: invite.expires_at, status: 'pending' }, delivery });
   } catch (error) {
     console.error('[admin-staff-invites] create failed:', error?.message || error);
     return res.status(503).json({ error: 'The staff invitation could not be completed.' });
