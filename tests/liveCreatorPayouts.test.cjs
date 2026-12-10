@@ -7,7 +7,7 @@ const route = fs.readFileSync(path.join(__dirname, '../src/routes/liveCreatorPay
 const partnerClient = fs.readFileSync(path.join(__dirname, '../src/utils/zannyPayPartnerClient.js'), 'utf8');
 const webhook = fs.readFileSync(path.join(__dirname, '../src/routes/paystackCreatorPayoutWebhook.js'), 'utf8');
 const partnerMigration = fs.readFileSync(
-  path.join(__dirname, '../supabase/migrations/20261210190000_live_payouts_use_zannypay_partner.sql'),
+  path.join(__dirname, '../supabase/migrations/20261210175129_live_payouts_use_zannypay_partner.sql'),
   'utf8',
 );
 const migration = fs.readFileSync(
