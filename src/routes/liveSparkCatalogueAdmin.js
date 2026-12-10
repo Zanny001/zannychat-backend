@@ -9,28 +9,44 @@ router.use(requireAdminSession, makeLimiter({ windowMs: 60 * 1000, max: 12, erro
 function validUuid(value) {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(value || ''));
 }
-function adminIds() {
-  return new Set(String(process.env.LIVE_ECONOMY_ADMIN_USER_IDS || '')
-    .split(',').map((value) => value.trim().toLowerCase()).filter(validUuid));
+async function hasFinancePermission(actorId, permission) {
+  if (!supabaseAdmin || !validUuid(actorId)) return false;
+  const { data, error } = await supabaseAdmin.rpc('has_platform_admin_permission', {
+    p_actor_id: actorId, p_permission: permission,
+  });
+  if (error) throw error;
+  return data === true;
 }
-function requireAdmin(req, res, next) {
-  const allowed = adminIds();
-  if (!allowed.size) return res.status(503).json({ error: 'LIVE economy administration is not configured' });
-  if (!allowed.has(String(req.user?.id || '').toLowerCase())) {
-    return res.status(403).json({ error: 'LIVE economy administrator access is required' });
-  }
-  return next();
+function requireFinancePermission(permission) {
+  return async (req, res, next) => {
+    try {
+      if (!supabaseAdmin) return res.status(503).json({ error: 'Finance permission service is unavailable' });
+      if (!await hasFinancePermission(req.user?.id, permission)) {
+        return res.status(403).json({ error: 'Your administrator role does not grant ' + permission });
+      }
+      return next();
+    } catch (error) {
+      console.error('[live-spark-catalogue] permission check failed:', error?.message || error);
+      return res.status(503).json({ error: 'Finance permission verification is temporarily unavailable' });
+    }
+  };
 }
 const providers = new Set(['paystack', 'google_play', 'apple_iap']);
 function validPackageId(value) {
   return typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]{1,149}$/.test(value);
 }
 
-router.get('/access', (req, res) => res.json({
-  isAdmin: adminIds().has(String(req.user?.id || '').toLowerCase()),
-}));
+router.get('/access', async (req, res) => {
+  if (!supabaseAdmin) return res.status(503).json({ error: 'Finance permission service is unavailable' });
+  try {
+    return res.json({ isAdmin: await hasFinancePermission(req.user?.id, 'finance.economy.read') });
+  } catch (error) {
+    console.error('[live-spark-catalogue] access check failed:', error?.message || error);
+    return res.status(503).json({ error: 'Finance permission verification is temporarily unavailable' });
+  }
+});
 
-router.get('/packages', requireAdmin, async (_req, res) => {
+router.get('/packages', requireFinancePermission('finance.economy.read'), async (_req, res) => {
   try {
     const { data, error } = await supabaseAdmin.from('live_spark_packages')
       .select('provider,package_id,sparks,amount_minor,currency,is_active,sort_order,updated_at')
@@ -43,7 +59,7 @@ router.get('/packages', requireAdmin, async (_req, res) => {
   }
 });
 
-router.post('/packages', requireAdmin, async (req, res) => {
+router.post('/packages', requireFinancePermission('finance.economy.manage'), async (req, res) => {
   const { provider, packageId, sparks, amountMinor, sortOrder = 0 } = req.body || {};
   if (!providers.has(provider) || !validPackageId(packageId)
       || !Number.isSafeInteger(sparks) || sparks < 1 || sparks > 10000000
@@ -90,7 +106,7 @@ async function setActive(req, res, isActive) {
     return res.status(503).json({ error: 'Could not update the Sparks package state' });
   }
 }
-router.post('/packages/:provider/:packageId/activate', requireAdmin, (req, res) => setActive(req, res, true));
-router.post('/packages/:provider/:packageId/deactivate', requireAdmin, (req, res) => setActive(req, res, false));
+router.post('/packages/:provider/:packageId/activate', requireFinancePermission('finance.economy.manage'), (req, res) => setActive(req, res, true));
+router.post('/packages/:provider/:packageId/deactivate', requireFinancePermission('finance.economy.manage'), (req, res) => setActive(req, res, false));
 
 module.exports = router;
