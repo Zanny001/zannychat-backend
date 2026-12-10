@@ -63,13 +63,11 @@ test('admin payout review route is mounted behind authentication', () => {
   assert.match(index, /app\.use\('\/live\/admin\/payout-review', liveCreatorPayoutReviewRouter\)/);
 });
 
-test('creator payout review migration is guarded by an exact pending-set check and explicit apply confirmation', () => {
+test('creator payout review migration verification checks exact production history without pushing schema changes', () => {
   assert.match(migrationWorkflow, /workflow_dispatch/);
-  assert.match(migrationWorkflow, /confirm_production_apply/);
-  assert.match(migrationWorkflow, /default: false/);
   assert.match(migrationWorkflow, /EXPECTED="20261210150249"/);
-  assert.match(migrationWorkflow, /supabase db push --dry-run --linked/);
-  assert.match(migrationWorkflow, /supabase db push --linked --yes/);
-  assert.match(migrationWorkflow, /if: inputs\.confirm_production_apply == true/);
-  assert.match(migrationWorkflow, /Refusing to continue: production pending migrations do not match/);
+  assert.match(migrationWorkflow, /supabase migration list --linked/);
+  assert.match(migrationWorkflow, /REMOTE_APPLIED/);
+  assert.match(migrationWorkflow, /Production records migration/);
+  assert.doesNotMatch(migrationWorkflow, /supabase db push/);
 });
