@@ -9,6 +9,7 @@ const migration = fs.readFileSync(
   'utf8',
 );
 const index = fs.readFileSync(path.join(__dirname, '../src/index.js'), 'utf8');
+const approvalMigration = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261210180000_live_creator_payout_request_approval.sql'), 'utf8');
 const migrationWorkflow = fs.readFileSync(path.join(__dirname, '../.github/workflows/apply-live-creator-payout-review-migration.yml'), 'utf8');
 
 test('payout review administration uses independent admin sessions and the dedicated staff permission', () => {
@@ -31,6 +32,16 @@ test('only staff with payout review permission can access the queue and submit d
   assert.match(route, /router\.post\('\/:creatorId', requirePayoutReviewAdmin/);
   assert.match(route, /verificationReference\.trim\(\)/);
   assert.match(route, /payoutHold/);
+});
+
+test('withdrawal approval queue and decisions require payout review permission and audited reasons', () => {
+  assert.match(route, /router\\.get\\('\/payouts\/queue', requirePayoutReviewAdmin/);
+  assert.match(route, /router\\.post\\('\/payouts\/:payoutId\/decision', requirePayoutReviewAdmin/);
+  assert.match(route, /review_live_creator_payout_request/);
+  assert.match(approvalMigration, /public\.has_platform_admin_permission\(p_admin_id, 'finance\.payouts\.review'\)/);
+  assert.match(approvalMigration, /live_creator_payout_decision_audit_append_only/);
+  assert.match(approvalMigration, /payout_review_rejected/);
+  assert.match(approvalMigration, /provider = 'zannypay'/);
 });
 
 test('verification approvals require an evidence provider and reference', () => {
