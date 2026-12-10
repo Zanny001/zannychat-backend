@@ -1,32 +1,46 @@
 const express = require('express');
-const { requireAuth } = require('../middleware/requireAuth');
+const { requireAdminSession } = require('../middleware/requireAdminSession');
 const { makeLimiter } = require('../middleware/rateLimit');
 const { supabaseAdmin } = require('../config/supabaseAdmin');
 
 const router = express.Router();
-router.use(requireAuth, makeLimiter({ windowMs: 60 * 1000, max: 20, error: 'Payout review requests are rate-limited.' }));
+router.use(requireAdminSession, makeLimiter({ windowMs: 60 * 1000, max: 20, error: 'Payout review requests are rate-limited.' }));
+router.use((_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
 
 function validUuid(value) {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(value || ''));
 }
 
-function payoutReviewAdminIds() {
-  return new Set(String(process.env.LIVE_PAYOUT_ADMIN_USER_IDS || '')
-    .split(',').map((value) => value.trim().toLowerCase())
-    .filter((value) => validUuid(value)));
+async function hasPayoutReviewPermission(actorId) {
+  if (!supabaseAdmin || !validUuid(actorId)) return false;
+  const { data, error } = await supabaseAdmin.rpc('has_platform_admin_permission', {
+    p_actor_id: actorId, p_permission: 'finance.payouts.review',
+  });
+  if (error) throw error;
+  return data === true;
 }
 
-function requirePayoutReviewAdmin(req, res, next) {
-  const allowed = payoutReviewAdminIds();
-  if (allowed.size === 0) return res.status(503).json({ error: 'Payout review administration is not configured' });
-  if (!allowed.has(String(req.user?.id || '').toLowerCase())) {
-    return res.status(403).json({ error: 'Payout review administrator access is required' });
+async function requirePayoutReviewAdmin(req, res, next) {
+  try {
+    if (!supabaseAdmin) return res.status(503).json({ error: 'Payout review permission service is unavailable' });
+    if (!await hasPayoutReviewPermission(req.user?.id)) {
+      return res.status(403).json({ error: 'Your administrator role does not grant payout review access' });
+    }
+    return next();
+  } catch (error) {
+    console.error('[live-payout-review] permission check failed:', error?.message || error);
+    return res.status(503).json({ error: 'Payout review permission verification is temporarily unavailable' });
   }
-  return next();
 }
 
-router.get('/access', (req, res) => {
-  return res.json({ isAdmin: payoutReviewAdminIds().has(String(req.user?.id || '').toLowerCase()) });
+router.get('/access', async (req, res) => {
+  try {
+    if (!supabaseAdmin) return res.status(503).json({ error: 'Payout review permission service is unavailable' });
+    return res.json({ isAdmin: await hasPayoutReviewPermission(req.user?.id) });
+  } catch (error) {
+    console.error('[live-payout-review] access check failed:', error?.message || error);
+    return res.status(503).json({ error: 'Payout review permission verification is temporarily unavailable' });
+  }
 });
 
 router.get('/queue', requirePayoutReviewAdmin, async (_req, res) => {

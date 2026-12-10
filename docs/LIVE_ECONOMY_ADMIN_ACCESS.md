@@ -36,7 +36,9 @@ LIVE_ECONOMY_ADMIN_USER_IDS is deprecated for the finance routes described here.
 
 ## Payout separation
 
-Do not add an administrator to LIVE_PAYOUT_ADMIN_USER_IDS unless payout-review access has been separately approved. Do not activate payout transfers or creator withdrawals as part of the independent-login or finance-dashboard changes.
+Creator payout-profile verification uses an independent administrator session and the dedicated `finance.payouts.review` permission. The permission is assigned through the platform staff role registry (normally `payout_reviewer`); it is not inherited from `finance.economy.manage`. The legacy `LIVE_PAYOUT_ADMIN_USER_IDS` environment-variable allowlist is not an authorization source and should not be configured as a workaround. This permission controls identity-verification review only; it does not authorize payout execution or enable transfers.
+
+Do not activate payout transfers or creator withdrawals as part of the independent-login or finance-dashboard changes.
 
 ## Safety
 
