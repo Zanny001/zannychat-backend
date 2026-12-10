@@ -35,8 +35,8 @@ test('only staff with payout review permission can access the queue and submit d
 });
 
 test('withdrawal approval queue and decisions require payout review permission and audited reasons', () => {
-  assert.match(route, /router\.get\\('\/payouts\/queue', requirePayoutReviewAdmin/);
-  assert.match(route, /router\.post\\('\/payouts\/:payoutId\/decision', requirePayoutReviewAdmin/);
+  assert.match(route, /router\.get\('\/payouts\/queue', requirePayoutReviewAdmin/);
+  assert.match(route, /router\.post\('\/payouts\/:payoutId\/decision', requirePayoutReviewAdmin/);
   assert.match(route, /review_live_creator_payout_request/);
   assert.match(approvalMigration, /public\.has_platform_admin_permission\(p_admin_id, 'finance\.payouts\.review'\)/);
   assert.match(approvalMigration, /live_creator_payout_decision_audit_append_only/);
