@@ -124,7 +124,7 @@ test('reconciles a pending payout only after Paystack verifies reference, amount
   });
   assert.equal(state.updates[0].values.status, 'paid');
   assert.equal(state.updates[0].values.completed_at, '2026-11-23T10:10:00.000Z');
-  assert.deepEqual(state.updates[0].allowedStatuses.values, ['requested', 'processing']);
+  assert.deepEqual(state.updates[0].allowedStatuses.values, ['requested', 'processing', 'paid']);
 });
 
 test('does not mutate a payout if verified Paystack transfer recipient differs from the reserved beneficiary', async () => {
