@@ -162,6 +162,54 @@ test('does not mutate a payout when verified amount or currency differs', async 
   assert.equal(state.updates.length, 0);
 });
 
+
+test('reconciles ZannyPay partner payouts by stable payout ID and exact amount', async () => {
+  const payout = makePayout({ provider: 'zannypay' });
+  const { supabase, state } = fakeSupabase([payout]);
+  const summary = await reconcilePendingCreatorPayouts({
+    supabase,
+    secret: null,
+    partnerRequest: async (path) => {
+      assert.equal(path, '/partner/payouts/payout-1');
+      return {
+        payoutId: 'payout-1',
+        amountKobo: 250000,
+        currency: 'NGN',
+        status: 'completed',
+        providerStatus: 'success',
+        reference: 'zc-provider-ref',
+        transferCode: 'TRF_partner',
+      };
+    },
+    now: new Date('2026-11-23T10:10:00.000Z'),
+    logger: { info() {}, warn() {} },
+  });
+  assert.equal(summary.reconciled, 1);
+  assert.equal(summary.errors, 0);
+  assert.equal(state.updates[0].values.status, 'paid');
+  assert.equal(state.updates[0].values.provider_reference, 'zc-provider-ref');
+  assert.equal(state.updates[0].values.provider_transfer_code, 'TRF_partner');
+});
+
+test('does not settle a ZannyPay payout when its returned amount or payout ID differs', async () => {
+  const payout = makePayout({ provider: 'zannypay' });
+  const { supabase, state } = fakeSupabase([payout]);
+  const summary = await reconcilePendingCreatorPayouts({
+    supabase,
+    secret: null,
+    partnerRequest: async () => ({
+      payoutId: 'different-payout',
+      amountKobo: 250000,
+      currency: 'NGN',
+      status: 'completed',
+      reference: 'zc-provider-ref',
+    }),
+    logger: { info() {}, warn() {} },
+  });
+  assert.equal(summary.errors, 1);
+  assert.equal(state.updates.length, 0);
+});
+
 test('reconciliation stays disabled without Paystack credentials', async () => {
   const { supabase } = fakeSupabase([]);
   const summary = await reconcilePendingCreatorPayouts({ supabase, secret: '' });
