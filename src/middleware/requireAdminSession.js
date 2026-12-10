@@ -46,10 +46,14 @@ function verify(token) {
         || !Number.isInteger(payload.exp) || payload.exp <= now
         || !Number.isInteger(payload.iat) || payload.iat > now + 30
         || typeof payload.sub !== 'string' || typeof payload.email !== 'string') return null;
-    const admin = configuredAdmins().find((entry) => entry.adminId === payload.sub
-      && entry.email.toLowerCase() === payload.email.toLowerCase());
-    if (!admin) return null;
-    return { id: admin.adminId, email: admin.email, role: 'admin', sessionId: payload.jti,
+    if (typeof payload.sub !== 'string' || typeof payload.email !== 'string') return null;
+    try {
+      const entries = JSON.parse(process.env.ADMIN_AUTH_USERS || '[]');
+      if (Array.isArray(entries) && entries.some((entry) => entry && entry.adminId === payload.sub
+          && typeof entry.email === 'string' && entry.email.toLowerCase() === payload.email.toLowerCase()
+          && entry.enabled === false)) return null;
+    } catch (_) { return null; }
+    return { id: payload.sub, email: payload.email, role: 'admin', sessionId: payload.jti,
       sessionVersion: payload.sv === 2 ? 2 : 1,
       sessionRecordId: typeof payload.sid === 'string' ? payload.sid : null };
   } catch (_) { return null; }
@@ -59,6 +63,24 @@ async function requireAdminSession(req, res, next) {
   const token = header.startsWith('Bearer ') ? header.slice(7) : null;
   const admin = verify(token);
   if (admin) {
+    const legacyConfigured = configuredAdmins().some((entry) =>
+      entry.adminId === admin.id && entry.email.toLowerCase() === admin.email.toLowerCase());
+    let databaseIdentityActive = false;
+    if (!legacyConfigured && supabaseAdmin) {
+      try {
+        const { data, error } = await supabaseAdmin.rpc('is_platform_admin_identity_active', {
+          p_admin_id: admin.id, p_email: admin.email,
+        });
+        if (error) throw error;
+        databaseIdentityActive = data === true;
+      } catch (error) {
+        console.error('[admin-auth] identity registry check failed:', error?.message || error);
+        return res.status(503).json({ error: 'Administrator identity verification is temporarily unavailable' });
+      }
+    }
+    if (!databaseIdentityActive && !legacyConfigured) {
+      return res.status(401).json({ error: 'Administrator access is disabled. Contact a platform owner.' });
+    }
     if (admin.sessionVersion === 2) {
       if (!supabaseAdmin || !admin.sessionRecordId) {
         return res.status(503).json({ error: 'Administrator session registry is unavailable' });

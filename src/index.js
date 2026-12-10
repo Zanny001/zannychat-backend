@@ -5,6 +5,7 @@ const { createCorsOptions } = require('./config/corsOptions');
 const { requestObservability } = require('./middleware/requestObservability');
 
 const adminAuthRouter = require('./routes/adminAuth');
+const adminStaffInvitationsRouter = require('./routes/adminStaffInvitations');
 const platformAdminRouter = require('./routes/platformAdmin').router;
 const platformSafetyAdminRouter = require('./routes/platformSafetyAdmin').router;
 const healthRouter = require('./routes/health');
@@ -266,6 +267,7 @@ app.get('/', (req, res) => {
 });
 
 app.use('/admin-auth', adminAuthRouter);
+app.use('/admin-auth/invitations', adminStaffInvitationsRouter);
 app.use('/admin/platform/safety', platformSafetyAdminRouter);
 app.use('/admin/platform', platformAdminRouter);
 app.use('/health', healthRouter);
