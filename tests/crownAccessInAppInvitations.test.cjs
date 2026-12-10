@@ -3,10 +3,10 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const migration = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261210120000_crown_access_in_app_invites.sql'), 'utf8');
+const migration = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261210115450_crown_access_in_app_invites.sql'), 'utf8');
 const route = fs.readFileSync(path.join(__dirname, '../src/routes/adminStaffInvitations.js'), 'utf8');
-const lifecycle = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261210122000_crown_access_invitation_lifecycle.sql'), 'utf8');
-const manualClaim = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261210123000_crown_access_manual_verified_claim.sql'), 'utf8');
+const lifecycle = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261210115455_crown_access_invitation_lifecycle.sql'), 'utf8');
+const manualClaim = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261210115500_crown_access_manual_verified_claim.sql'), 'utf8');
 
 test('Crown Access binds invitations only to verified matching member identities', () => {
   assert.match(migration, /recipient_user_id uuid REFERENCES auth\.users\(id\)/i);
