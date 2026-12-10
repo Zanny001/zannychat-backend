@@ -118,7 +118,7 @@ DECLARE
   v_recipient uuid;
 BEGIN
   v_email := lower(trim(coalesce(p_email,'')));
-  IF p_actor_id IS NULL OR v_email !~ '^[^@[:space:]]+@[^@[:space:]]+\\.[^@[:space:]]+$'
+  IF p_actor_id IS NULL OR v_email !~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$'
      OR length(v_email)>254 OR p_full_name IS NULL OR length(trim(p_full_name)) NOT BETWEEN 1 AND 120
      OR p_role_key NOT IN ('platform_operator','trust_safety','creator_operations','finance_analyst','payout_reviewer','support_agent','content_moderator','security_admin')
      OR p_reason IS NULL OR length(trim(p_reason)) NOT BETWEEN 5 AND 500 THEN
@@ -163,3 +163,18 @@ REVOKE ALL ON FUNCTION public.create_platform_admin_invite(uuid, text, text, tex
 GRANT EXECUTE ON FUNCTION public.list_my_platform_admin_invites(uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.decline_platform_admin_invite(uuid, uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.create_platform_admin_invite(uuid, text, text, text, text) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.get_verified_platform_member_id(p_email text)
+RETURNS uuid
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path TO ''
+AS $function$
+  SELECT u.id
+    FROM auth.users u
+   WHERE lower(u.email) = lower(trim(p_email))
+     AND u.email_confirmed_at IS NOT NULL
+   LIMIT 1;
+$function$;
+REVOKE ALL ON FUNCTION public.get_verified_platform_member_id(text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.get_verified_platform_member_id(text) TO service_role;
