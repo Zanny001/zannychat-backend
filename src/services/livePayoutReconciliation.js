@@ -162,6 +162,21 @@ async function reconcilePendingCreatorPayouts({
       if (data) summary.reconciled += 1;
       else summary.pending += 1;
     } catch (error) {
+      if (payout.provider === 'zannypay' && error?.statusCode === 404) {
+        const timestamp = now.toISOString();
+        const { data, error: updateError } = await supabase
+          .from('live_creator_payouts')
+          .update({ status: 'failed', failure_code: 'partner_payout_not_found', failure_message: 'ZannyPay has no matching payout record after the reconciliation delay', completed_at: timestamp, updated_at: timestamp })
+          .eq('id', String(payout.id))
+          .eq('provider', 'zannypay')
+          .in('status', ['requested', 'processing'])
+          .select('id,status')
+          .maybeSingle();
+        if (updateError) throw updateError;
+        if (data) summary.reconciled += 1;
+        else summary.pending += 1;
+        continue;
+      }
       summary.errors += 1;
       logger.warn?.('[reconciliation] payout verification deferred:', error?.message || 'provider error');
     }
