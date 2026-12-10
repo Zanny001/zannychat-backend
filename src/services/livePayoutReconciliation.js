@@ -39,6 +39,7 @@ async function reconcilePendingCreatorPayouts({
   supabase,
   fetchImpl = fetch,
   partnerRequest,
+  submitPartnerRequest,
   secret = process.env.PAYSTACK_SECRET_KEY,
   now = new Date(),
   minimumAgeMs = DEFAULT_RECONCILIATION_AGE_MS,
@@ -68,6 +69,20 @@ async function reconcilePendingCreatorPayouts({
         continue;
       }
       if (payout.provider === 'zannypay') {
+        if (payout.review_status === 'approved' && payout.status === 'requested'
+            && process.env.ZANNYPAY_PARTNER_API_ENABLED === 'true') {
+          const submit = require('../services/liveCreatorPayoutSubmission').submitApprovedCreatorPayout;
+          const submitRequest = submitPartnerRequest || require('../utils/zannyPayPartnerClient').zannyPayPartnerRequest;
+          const submission = await submit(payout.id, { db: supabase, partnerRequest: submitRequest });
+          if (submission.submissionBlocked) {
+            summary.pending += 1;
+            continue;
+          }
+          if (submission.status === 'failed') {
+            summary.reconciled += 1;
+            continue;
+          }
+        }
         const request = partnerRequest || require('../utils/zannyPayPartnerClient').zannyPayPartnerRequest;
         const result = await request('/partner/payouts/' + encodeURIComponent(String(payout.id)));
         if (String(result?.payoutId || '') !== String(payout.id)
