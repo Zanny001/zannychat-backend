@@ -46,6 +46,9 @@ async function reconcilePendingCreatorPayouts({
   logger = console,
 } = {}) {
   if (!supabase) return { skipped: true, reason: 'supabase_not_configured' };
+  if (!secret && !partnerRequest && !require('../utils/zannyPayPartnerClient').isZannyPayPartnerConfigured()) {
+    return { skipped: true, reason: 'paystack_not_configured' };
+  }
 
   const cutoff = new Date(now.getTime() - minimumAgeMs).toISOString();
   const { data: payouts, error: queryError } = await supabase
