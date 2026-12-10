@@ -136,7 +136,7 @@ router.post('/:inviteId/resend', inviteLimiter, requireAdminSession, async (req,
     if (!invite || invite.accepted_at || invite.revoked_at || new Date(invite.expires_at).getTime() <= Date.now()) {
       return res.status(409).json({ error: 'Only an unexpired pending invitation can be resent. Create a new invitation if this one has expired.' });
     }
-    const baseUrl = String(process.env.ADMIN_DASHBOARD_URL || 'https://zannychat-admin.vercel.app').replace(/\\/+$/, '');
+    const baseUrl = String(process.env.ADMIN_DASHBOARD_URL || 'https://zannychat-admin.vercel.app').replace(new RegExp('/+$'), '');
     const redirectTo = baseUrl + '/staff/accept?inviteId=' + encodeURIComponent(invite.id);
     const { error: deliveryError } = await supabaseAdmin.auth.signInWithOtp({
       email: invite.email, options: { emailRedirectTo: redirectTo, shouldCreateUser: false },
