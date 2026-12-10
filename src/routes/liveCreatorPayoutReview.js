@@ -13,19 +13,11 @@ function validUuid(value) {
 
 async function hasPayoutReviewPermission(actorId) {
   if (!supabaseAdmin || !validUuid(actorId)) return false;
-  const checks = await Promise.all([
-    supabaseAdmin.rpc('has_platform_admin_permission', {
-      p_actor_id: actorId, p_permission: 'finance.payouts.review',
-    }),
-    // Platform finance administrators retain oversight even when they are
-    // not separately assigned the payout-reviewer role.
-    supabaseAdmin.rpc('has_platform_admin_permission', {
-      p_actor_id: actorId, p_permission: 'finance.economy.manage',
-    }),
-  ]);
-  const failed = checks.find((result) => result.error);
-  if (failed) throw failed.error;
-  return checks.some((result) => result.data === true);
+  const { data, error } = await supabaseAdmin.rpc('has_platform_admin_permission', {
+    p_actor_id: actorId, p_permission: 'finance.payouts.review',
+  });
+  if (error) throw error;
+  return data === true;
 }
 
 async function requirePayoutReviewAdmin(req, res, next) {
