@@ -20,3 +20,7 @@ test('Paystack payout webhook rejects a verified transfer unless the recipient m
   assert.match(route, /transferMatchesPayout\(transfer,[\s\S]*provider_recipient_code: beneficiary\?\.provider_recipient_code/);
   assert.match(route, /Verified Paystack transfer does not match the reserved payout and beneficiary/);
 });
+
+test('Paystack reversal webhooks may reverse a previously paid payout but failed events may not', () => {
+  assert.match(route, /status === 'reversed' \? \['requested', 'processing', 'paid'\] : \['requested', 'processing'\]/);
+});

@@ -69,9 +69,10 @@ router.post('/', express.raw({ type: 'application/json', limit: '100kb' }), asyn
       ...(status === 'failed' || status === 'reversed'
         ? { failure_code: String(transfer.failure_code || status), failure_message: 'Transfer ' + status } : {}),
     };
+    const allowedStatuses = status === 'reversed' ? ['requested', 'processing', 'paid'] : ['requested', 'processing'];
     const { data, error } = await supabaseAdmin.from('live_creator_payouts')
       .update(update).eq('provider_reference', reference)
-      .in('status', ['requested', 'processing'])
+      .in('status', allowedStatuses)
       .select('id,status').maybeSingle();
     if (error) throw error;
     if (!data) return res.status(200).json({ received: true, ignored: true });
