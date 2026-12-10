@@ -3,6 +3,10 @@ const assert = require('node:assert/strict');
 const { submitApprovedCreatorPayout } = require('../src/services/liveCreatorPayoutSubmission');
 
 function fakeDb({ reviewStatus = 'approved', status = 'requested' } = {}) {
+  process.env.ZANNYPAY_PARTNER_API_ENABLED = 'true';
+  process.env.ZANNYPAY_PARTNER_BASE_URL = 'https://zannypay-backend.onrender.com/api/v1';
+  process.env.ZANNYPAY_PARTNER_KEY_ID = 'zannychat-prod-key';
+  process.env.ZANNYPAY_PARTNER_HMAC_SECRET = 'a'.repeat(64);
   const state = { updates: [], tables: [] };
   const payout = {
     id: 'payout-0001',
@@ -55,6 +59,20 @@ test('does not submit a creator payout until its finance review status is approv
   });
   assert.equal(result.submitted, false);
   assert.equal(result.reviewStatus, 'pending');
+  assert.equal(calls, 0);
+  assert.equal(state.updates.length, 0);
+});
+
+test('does not submit an approved payout when the ZannyPay release flag is disabled', async () => {
+  const { db, state } = fakeDb();
+  process.env.ZANNYPAY_PARTNER_API_ENABLED = 'false';
+  let calls = 0;
+  const result = await submitApprovedCreatorPayout('payout-0001', {
+    db,
+    partnerRequest: async () => { calls += 1; },
+  });
+  assert.equal(result.submissionBlocked, true);
+  assert.equal(result.reason, 'partner_not_configured');
   assert.equal(calls, 0);
   assert.equal(state.updates.length, 0);
 });
