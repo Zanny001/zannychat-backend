@@ -2,7 +2,7 @@
 
 See [the LIVE economy integration map](./LIVE_ECONOMY_INTEGRATION_MAP_20261123.md) for the screen/API/database connections, PK scoring rules, current production gate counts, and official platform/provider requirements.
 
-Last reviewed: 2026-11-23
+Last reviewed: 2026-12-10
 
 ## 1. Product currencies and ledgers
 
@@ -123,7 +123,7 @@ Never paste webhook signing secrets into chat, source control, client bundles or
 - Already initiated or completed creator transfers are not automatically cancelled or clawed back by this handler. They require a documented finance reconciliation process.
 - The risk event ledger is idempotent and service-role-only; it stores Paystack's verified `dueAt` for open disputes so operators can prioritize evidence responses. It does not expose payment or dispute records to client roles.
 
-**Still not production-ready:** the manual partial-refund and dispute-evidence operations, payout-in-flight reconciliation, creator KYC workflow and real provider end-to-end tests are not complete. Keep `LIVE_PURCHASES_RISK_WEBHOOKS_READY` unset and do not activate paid packages until these operational controls are tested.
+**Still not production-ready:** manual partial-refund and dispute-evidence operations, a complete creator KYC provider and appeal process, and real provider end-to-end purchase/refund/dispute/payout tests remain incomplete. The payout-in-flight reconciliation worker is deployed, has unit coverage, and runs every 60 seconds after a 10-second startup warmup. It verifies the Paystack reference, amount, currency and reserved beneficiary before conditional status updates; unknown states remain pending. This code-level coverage does not replace a real Paystack test-mode transfer cycle. Keep `LIVE_PURCHASES_RISK_WEBHOOKS_READY` false or unset and do not activate paid packages until the remaining operational controls are tested.
 
 Webhook handlers validate raw request bytes, deduplicate provider events, independently verify provider state and retain an auditable reconciliation record. Paystack dispute deadlines are persisted from the verified dispute's provider-supplied `dueAt`; operators must act against that actual deadline and must not assume a fixed response window.
 
@@ -168,7 +168,7 @@ The following are still not complete and must not be represented as live:
 
 - Android Google Play Billing and iOS StoreKit purchase verification.
 - Automated full-refund/dispute risk holds and verified provider reconciliation are implemented; partial refunds, already-reserved payouts and post-payout clawback still require an operator workflow.
-- A complete creator KYC verification provider/workflow and secure operator approval/appeal process.
+- A complete creator KYC verification provider and appeal process. The payout-profile review API now uses the independent admin session and dedicated `finance.payouts.review` staff permission, but a reviewer must still verify identity externally and record a non-sensitive evidence reference.
 - Commercial creator share, clearance and minimum-withdrawal terms.
 - Transfer fee/stamp-duty policy and accounting.
 - Real two-account gift, PK, purchase, full/partial refund, dispute resolution and payout end-to-end tests.
@@ -196,4 +196,4 @@ The job:
 - Uses a conditional update that cannot overwrite a payout already finalized by a webhook.
 - Leaves unknown provider states untouched and records only aggregate counts; it never logs bank account details or payment secrets.
 
-This is an operator-run recovery command, not a deployed scheduler. Do not claim automatic periodic reconciliation until a scheduler is configured and monitored. The command requires the existing Render `PAYSTACK_SECRET_KEY` and Supabase service-role environment variables; never pass either secret as a command-line argument.
+An automatic reconciliation worker is now started by the backend process. It warms up after 10 seconds and runs every 60 seconds. Each cycle reads at most 100 payout records older than five minutes and validates the exact transfer reference, amount, NGN currency and reserved recipient code before conditional state updates. Unknown provider states remain pending, and webhook-finalized rows cannot be overwritten. The command remains a manual recovery fallback. Monitor worker logs and alerts; the scheduler is process-local, so it restarts with Render and does not run while the service is suspended. The command requires the existing Render `PAYSTACK_SECRET_KEY` and Supabase service-role environment variables; never pass either secret as a command-line argument.
