@@ -13,7 +13,8 @@ function validUuid(value) {
 }
 
 function payoutConfigured() {
-  return Boolean(process.env.PAYSTACK_SECRET_KEY)
+  return isZannyPayPartnerConfigured()
+    && process.env.ZANNYPAY_PARTNER_API_ENABLED === 'true'
     && process.env.LIVE_PAYOUTS_ENABLED === 'true'
     && process.env.LIVE_PAYOUTS_TRANSFER_OTP_DISABLED === 'true'
     && process.env.LIVE_PAYOUTS_FEE_POLICY_CONFIGURED === 'true';
@@ -207,13 +208,20 @@ router.post('/request', async (req, res) => {
       const { data: beneficiary, error: beneficiaryError } = await supabaseAdmin.from('live_payout_beneficiaries')
         .select('provider,provider_beneficiary_token,status')
         .eq('id', beneficiaryId).eq('creator_id', req.user.id).single();
-      if (beneficiaryError) throw beneficiaryError;
+      if (beneficiaryError) {
+        const error = new Error('Could not load the selected verified bank account');
+        error.providerRejected = true;
+        throw error;
+      }
       if (beneficiary.provider !== 'zannypay' || beneficiary.status !== 'verified' || !beneficiary.provider_beneficiary_token) {
         const error = new Error('A verified ZannyPay beneficiary is required');
         error.providerRejected = true;
         throw error;
       }
 
+      await supabaseAdmin.from('live_creator_payouts')
+        .update({ provider: 'zannypay', updated_at: new Date().toISOString() })
+        .eq('id', payout.id).eq('status', 'requested');
       const transfer = await zannyPayPartnerRequest('/partner/payouts', {
         method: 'POST',
         body: {
