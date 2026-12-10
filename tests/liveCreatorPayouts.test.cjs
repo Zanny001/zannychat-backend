@@ -31,6 +31,11 @@ test('ZannyChat signs raw server-to-server requests and never sends partner cred
   assert.doesNotMatch(route, /Authorization: 'Bearer ' \+ process\.env\.PAYSTACK_SECRET_KEY/);
 });
 
+test('bank input validation accepts only numeric Nigerian bank codes and 10-digit account numbers', () => {
+  assert.match(route, /!\/^\\d\{2,8\}\$\//);
+  assert.match(route, /!\/^\\d\{10\}\$\//);
+});
+
 test('bank beneficiaries are verified by ZannyPay and only the opaque token plus masked details are stored', () => {
   assert.match(route, /zannyPayPartnerRequest\('\/partner\/beneficiaries'/);
   assert.match(route, /provider_beneficiary_token: beneficiary\.token/);
