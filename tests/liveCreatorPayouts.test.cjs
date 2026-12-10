@@ -6,6 +6,7 @@ const assert = require('node:assert/strict');
 const route = fs.readFileSync(path.join(__dirname, '../src/routes/liveCreatorPayouts.js'), 'utf8');
 const partnerClient = fs.readFileSync(path.join(__dirname, '../src/utils/zannyPayPartnerClient.js'), 'utf8');
 const webhook = fs.readFileSync(path.join(__dirname, '../src/routes/paystackCreatorPayoutWebhook.js'), 'utf8');
+const submission = fs.readFileSync(path.join(__dirname, '../src/services/liveCreatorPayoutSubmission.js'), 'utf8');
 const partnerMigration = fs.readFileSync(
   path.join(__dirname, '../supabase/migrations/20261210175129_live_payouts_use_zannypay_partner.sql'),
   'utf8',
@@ -31,7 +32,7 @@ test('ZannyChat signs raw server-to-server requests and never sends partner cred
   assert.match(partnerClient, /x-zp-nonce/);
   assert.match(partnerClient, /x-zp-signature/);
   assert.match(partnerClient, /redirect: 'error'/);
-  assert.match(route, /zannyPayPartnerRequest\('\/partner\/payouts'/);
+  assert.match(submission, /partnerRequest\('\/partner\/payouts'/);
   assert.doesNotMatch(route, /Authorization: 'Bearer ' \+ process\.env\.PAYSTACK_SECRET_KEY/);
 });
 
@@ -45,11 +46,13 @@ test('bank beneficiaries are verified by ZannyPay and only opaque tokens plus ma
 });
 
 test('approved payout amount and stable payout ID are passed to ZannyPay without a customer wallet transfer', () => {
-  assert.match(route, /payoutId: payout\.id/);
-  assert.match(route, /idempotencyKey: 'zannychat-payout-' \+ payout\.id/);
-  assert.match(route, /amountKobo: amountMinor/);
-  assert.match(route, /beneficiaryToken: beneficiary\.provider_beneficiary_token/);
-  assert.match(route, /reconciliationPending: true/);
+  assert.match(submission, /payoutId: payout\.id/);
+  assert.match(submission, /idempotencyKey: 'zannychat-payout-' \+ payout\.id/);
+  assert.match(submission, /amountKobo: Number\(payout\.amount_minor\)/);
+  assert.match(submission, /beneficiaryToken: beneficiary\.provider_beneficiary_token/);
+  assert.match(submission, /reconciliationPending: true/);
+  assert.match(route, /reviewStatus: payout\.review_status \|\| 'pending'/);
+  assert.doesNotMatch(route.slice(route.indexOf("router.post('/request'"), route.indexOf("router.get('/history'")), /zannyPayPartnerRequest/);
 });
 
 test('legacy Paystack webhook remains scoped to old Paystack payouts', () => {
