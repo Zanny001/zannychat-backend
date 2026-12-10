@@ -8,7 +8,7 @@ const webhook = fs.readFileSync(path.join(__dirname, '../src/routes/paystackCrea
 const signatureVerifier = fs.readFileSync(path.join(__dirname, '../src/utils/paystackWebhookSignature.cjs'), 'utf8');
 const index = fs.readFileSync(path.join(__dirname, '../src/index.js'), 'utf8');
 const verificationRequestMigration = fs.readFileSync(
-  path.join(__dirname, '../supabase/migrations/20261209084500_live_creator_payout_review_requests.sql'),
+  path.join(__dirname, '../supabase/migrations/20261210150249_live_creator_payout_review_requests.sql'),
   'utf8',
 );
 const migration = fs.readFileSync(
