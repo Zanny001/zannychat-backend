@@ -15,6 +15,10 @@ const migration = fs.readFileSync(
   path.join(__dirname, '../supabase/migrations/20261123190000_live_creator_payout_reservations.sql'),
   'utf8',
 );
+const migrationWorkflow = fs.readFileSync(
+  path.join(__dirname, '../.github/workflows/apply-live-creator-payout-review-migration.yml'),
+  'utf8',
+);
 
 test('creator payouts require verified identity, verified beneficiary and explicit payout enablement', () => {
   assert.match(route, /LIVE_PAYOUTS_ENABLED === 'true'/);
@@ -84,4 +88,7 @@ test('creators can request payout verification without submitting identity docum
   assert.match(verificationRequestMigration, /REVOKE ALL ON FUNCTION public\.request_live_creator_payout_profile_review/);
   assert.match(verificationRequestMigration, /GRANT EXECUTE ON FUNCTION public\.request_live_creator_payout_profile_review\(uuid\)[\s\S]*TO service_role/);
   assert.doesNotMatch(route.slice(route.indexOf("router.post('/verification/request'"), route.indexOf("router.get('/eligibility'")), /bvn|nin|identityDocument|accountNumber/i);
+  assert.match(migrationWorkflow, /EXPECTED="20261210150249"/);
+  assert.match(migrationWorkflow, /supabase migration list --linked/);
+  assert.doesNotMatch(migrationWorkflow, /supabase db push --linked/);
 });
