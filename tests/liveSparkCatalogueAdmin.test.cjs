@@ -26,8 +26,8 @@ test('package activation and deactivation are audited and service-role-only', ()
 
 test('catalogue admin API is finance-RBAC gated, rate-limited and requires explicit state-change confirmation', () => {
   assert.match(route, /has_platform_admin_permission/);
-  assert.match(route, /finance\\.economy\\.read/);
-  assert.match(route, /finance\\.economy\\.manage/);
+  assert.match(route, /finance\.economy\\.read/);
+  assert.match(route, /finance\.economy\\.manage/);
   assert.match(route, /requireFinancePermission/);
   assert.doesNotMatch(route, /LIVE_ECONOMY_ADMIN_USER_IDS/);
   assert.match(route, /makeLimiter/);
