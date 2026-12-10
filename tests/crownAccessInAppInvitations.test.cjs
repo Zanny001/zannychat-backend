@@ -29,6 +29,8 @@ test('verified existing members receive in-app delivery and unknown members get 
   assert.match(route, /delivery: 'manual_verified_account'/);
   assert.doesNotMatch(route, /inviteUserByEmail|signInWithOtp/);
 });
+
+test('invitation acceptance requires verified identity and a separate strong password', () => {
   assert.match(route, /user\.email_confirmed_at/);
   assert.match(route, /password\.length < 16/);
   assert.match(route, /accept_platform_admin_invite/);
@@ -44,7 +46,6 @@ test('admin invitation queue exposes decline state and recipient delivery mode',
   assert.match(route, /row\.declined_at \? 'declined'/);
   assert.match(route, /delivery: 'in_app'/);
 });
-
 
 test('manual invitations are claimed only after a verified email match', () => {
   assert.match(manualClaim, /u\.email_confirmed_at IS NOT NULL/i);
