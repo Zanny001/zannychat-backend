@@ -40,17 +40,12 @@ router.post('/login', loginLimiter, async (req, res) => {
   let credentialHash = null;
   if (supabaseAdmin) {
     try {
-      const { data: credential, error } = await supabaseAdmin.from('platform_admin_credentials')
-        .select('admin_id,email,password_hash,enabled').eq('email', email).eq('enabled', true).maybeSingle();
+      const { data: rows, error } = await supabaseAdmin.rpc('get_platform_admin_credential', { p_email: email });
       if (error) throw error;
+      const credential = rows?.[0];
       if (credential) {
-        const { data: staff, error: staffError } = await supabaseAdmin.from('platform_admin_staff')
-          .select('user_id,enabled').eq('user_id', credential.admin_id).eq('enabled', true).maybeSingle();
-        if (staffError) throw staffError;
-        if (staff) {
-          admin = { adminId: credential.admin_id, email: credential.email };
-          credentialHash = credential.password_hash;
-        }
+        admin = { adminId: credential.admin_id, email: credential.email };
+        credentialHash = credential.password_hash;
       }
     } catch (error) {
       console.error('[admin-auth] database credential lookup failed:', error?.message || error);
