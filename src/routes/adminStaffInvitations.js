@@ -49,6 +49,17 @@ router.post('/', inviteLimiter, requireAdminSession, async (req, res) => {
     }
     const invite = rows?.[0];
     if (!invite?.invite_id) throw new Error('Invitation record was not created');
+    const { data: recipientUserId, error: recipientLookupError } = await supabaseAdmin.rpc(
+      'get_verified_platform_member_id', { p_email: email },
+    );
+    if (recipientLookupError) throw recipientLookupError;
+    if (recipientUserId) {
+      return res.status(201).json({
+        invitation: { id: invite.invite_id, email, fullName, roleKey,
+          expiresAt: invite.expires_at, status: 'pending' },
+        delivery: 'in_app',
+      });
+    }
     const baseUrl = String(process.env.ADMIN_DASHBOARD_URL || 'https://zannychat-admin.vercel.app').replace(/\/+$/, '');
     const redirectTo = baseUrl + '/staff/accept?inviteId=' + encodeURIComponent(invite.invite_id);
     let delivery;
