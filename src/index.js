@@ -39,6 +39,7 @@ const livePurchasesRouter = require('./routes/livePurchases');
 const liveCreatorEarningsRouter = require('./routes/liveCreatorEarnings');
 const liveCreatorPayoutsRouter = require('./routes/liveCreatorPayouts');
 const liveCreatorPayoutReviewRouter = require('./routes/liveCreatorPayoutReview');
+const liveRiskOperationsRouter = require('./routes/liveRiskOperations');
 const liveCreatorRewardPolicyRouter = require('./routes/liveCreatorRewardPolicy');
 const liveSparkCatalogueAdminRouter = require('./routes/liveSparkCatalogueAdmin');
 const liveEconomyReconciliationRouter = require('./routes/liveEconomyReconciliation');
@@ -287,6 +288,7 @@ app.use('/group-calls', groupCallsRouter);
 // The general routers apply Supabase requireAuth globally; mounting them first
 // intercepts independent admin sessions and returns 401 before admin middleware.
 app.use('/live/admin/payout-review', liveCreatorPayoutReviewRouter);
+app.use('/live/admin/risk-operations', liveRiskOperationsRouter);
 app.use('/live/admin/reward-policy', liveCreatorRewardPolicyRouter);
 app.use('/live/admin/spark-catalogue', liveSparkCatalogueAdminRouter);
 app.use('/live/admin/economy-reconciliation', liveEconomyReconciliationRouter);
