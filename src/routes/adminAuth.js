@@ -53,7 +53,10 @@ router.post('/login', loginLimiter, async (req, res) => {
     }
   }
   // Run a scrypt operation for unknown users too, reducing account-enumeration timing differences.
-  const dummy = 'scrypt$32768$8$1 return res.status(503).json({ error: 'Administrator session registry is unavailable' });
+  const dummy = ['scrypt', 32768, 8, 1, 'a'.repeat(64), 'b'.repeat(128)].join(String.fromCharCode(36));
+  const valid = await verifyPassword(password, credentialHash || admin?.passwordHash || dummy);
+  if (!admin || !valid) return res.status(401).json({ error: 'Email or password is incorrect' });
+  if (!supabaseAdmin) return res.status(503).json({ error: 'Administrator session registry is unavailable' });
   const now = Math.floor(Date.now() / 1000);
   const expiresIn = 60 * 60 * 2;
   const jti = crypto.randomUUID();
