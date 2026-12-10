@@ -40,8 +40,8 @@ jobs:
           set -euo pipefail
           EXPECTED="20261210150249"
           MIGRATION_LIST="$(supabase migration list --linked)"
-          printf '%s\\n' "$MIGRATION_LIST"
-          REMOTE_APPLIED="$(printf '%s\\n' "$MIGRATION_LIST" | awk -F'|' -v expected="$EXPECTED" '/^[[:space:]]*`?[0-9]+`?[[:space:]]*\\|/ {
+          printf '%s\n' "$MIGRATION_LIST"
+          REMOTE_APPLIED="$(printf '%s\n' "$MIGRATION_LIST" | awk -F'|' -v expected="$EXPECTED" '/^[[:space:]]*`?[0-9]+`?[[:space:]]*\|/ {
             remote_version=$2
             gsub(/[`[:space:]]/, "", remote_version)
             if (remote_version == expected) print remote_version
