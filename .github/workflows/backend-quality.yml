@@ -103,7 +103,9 @@ jobs:
           yarn run test:status-video-migration
 
       - name: Run independent administrator authentication tests
-        run: yarn run test:independent-admin-auth
+        run: |
+          yarn run test:independent-admin-auth
+          yarn run test:crown-access
 
       - name: Run backend Jest suite
         run: yarn test

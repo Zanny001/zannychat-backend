@@ -49,31 +49,25 @@ router.post('/', inviteLimiter, requireAdminSession, async (req, res) => {
     }
     const invite = rows?.[0];
     if (!invite?.invite_id) throw new Error('Invitation record was not created');
-    const baseUrl = String(process.env.ADMIN_DASHBOARD_URL || 'https://zannychat-admin.vercel.app').replace(/\/+$/, '');
-    const redirectTo = baseUrl + '/staff/accept?inviteId=' + encodeURIComponent(invite.invite_id);
-    let delivery;
-    const invited = await supabaseAdmin.auth.admin.inviteUserByEmail(email, {
-      data: { admin_staff_invitation: invite.invite_id, full_name: fullName },
-      redirectTo,
-    });
-    if (!invited.error) {
-      delivery = 'invitation';
-    } else {
-      // Existing ZannyChat accounts receive a sign-in email instead of a duplicate account.
-      const otp = await supabaseAdmin.auth.signInWithOtp({
-        email, options: { emailRedirectTo: redirectTo, shouldCreateUser: false },
+    const { data: recipientUserId, error: recipientLookupError } = await supabaseAdmin.rpc(
+      'get_verified_platform_member_id', { p_email: email },
+    );
+    if (recipientLookupError) throw recipientLookupError;
+    if (recipientUserId) {
+      return res.status(201).json({
+        invitation: { id: invite.invite_id, email, fullName, roleKey,
+          expiresAt: invite.expires_at, status: 'pending' },
+        delivery: 'in_app',
       });
-      if (otp.error) {
-        await supabaseAdmin.rpc('revoke_platform_admin_invite', {
-          p_actor_id: actorId, p_invite_id: invite.invite_id, p_reason: 'Invitation email delivery failed',
-        }).catch(() => {});
-        console.warn('[admin-staff-invites] email delivery failed:', otp.error.message || invited.error.message);
-        return res.status(502).json({ error: 'The invitation was recorded but email delivery failed. No staff access was granted; retry after checking Supabase Auth email configuration.' });
-      }
-      delivery = 'verification';
     }
-    return res.status(201).json({ invitation: { id: invite.invite_id, email, fullName, roleKey,
-      expiresAt: invite.expires_at, status: 'pending' }, delivery });
+    const inviteUrl = String(process.env.MAIN_APP_URL || 'https://zannychat.vercel.app').replace(/\/+$/, '');
+    return res.status(201).json({
+      invitation: { id: invite.invite_id, email, fullName, roleKey,
+        expiresAt: invite.expires_at, status: 'pending' },
+      delivery: 'manual_verified_account',
+      inviteUrl,
+      deliveryInstructions: 'Share the ZannyChat link with the invitee. They must sign in or register using this exact email address with a verified identity, then open Notifications and review Crown Access.',
+    });
   } catch (error) {
     console.error('[admin-staff-invites] create failed:', error?.message || error);
     return res.status(503).json({ error: 'The staff invitation could not be completed.' });
@@ -87,7 +81,7 @@ router.get('/', requireAdminSession, async (req, res) => {
     if (error) throw error;
     const now = Date.now();
     return res.json({ invitations: (data || []).map((row) => ({ ...row,
-      status: row.accepted_at ? 'accepted' : row.revoked_at ? 'revoked' : new Date(row.expires_at).getTime() <= now ? 'expired' : 'pending',
+      status: row.accepted_at ? 'accepted' : row.revoked_at ? 'revoked' : row.declined_at ? 'declined' : new Date(row.expires_at).getTime() <= now ? 'expired' : 'pending',
     })) });
   } catch (error) {
     console.error('[admin-staff-invites] list failed:', error?.message || error);
@@ -136,23 +130,25 @@ router.post('/:inviteId/resend', inviteLimiter, requireAdminSession, async (req,
     if (!invite || invite.accepted_at || invite.revoked_at || new Date(invite.expires_at).getTime() <= Date.now()) {
       return res.status(409).json({ error: 'Only an unexpired pending invitation can be resent. Create a new invitation if this one has expired.' });
     }
-    const baseUrl = String(process.env.ADMIN_DASHBOARD_URL || 'https://zannychat-admin.vercel.app').replace(new RegExp('/+$'), '');
-    const redirectTo = baseUrl + '/staff/accept?inviteId=' + encodeURIComponent(invite.id);
-    const { error: deliveryError } = await supabaseAdmin.auth.signInWithOtp({
-      email: invite.email, options: { emailRedirectTo: redirectTo, shouldCreateUser: false },
-    });
-    if (deliveryError) {
-      console.warn('[admin-staff-invites] resend email failed:', deliveryError.message || deliveryError);
-      return res.status(502).json({ error: 'The invitation remains pending, but its email could not be resent. Check Supabase Auth email delivery and retry.' });
+    if (invite.recipient_user_id) {
+      const { error: auditError } = await supabaseAdmin.rpc('record_admin_audit_event', {
+        p_actor_id: req.user.id, p_action: 'platform.staff.invite.resent',
+        p_target_type: 'platform_staff_invite', p_target_id: invite.id,
+        p_reason: 'Refreshed in-app staff invitation availability', p_request_id: req.requestId || null,
+        p_outcome: 'success', p_metadata: { email: invite.email, roleKey: invite.role_key, deliveryMode: 'in_app' },
+      });
+      if (auditError) throw auditError;
+      return res.json({ resent: true, delivery: 'in_app', invitationId: invite.id, expiresAt: invite.expires_at });
     }
     const { error: auditError } = await supabaseAdmin.rpc('record_admin_audit_event', {
       p_actor_id: req.user.id, p_action: 'platform.staff.invite.resent',
       p_target_type: 'platform_staff_invite', p_target_id: invite.id,
-      p_reason: 'Resent staff invitation email', p_request_id: req.requestId || null,
-      p_outcome: 'success', p_metadata: { email: invite.email, roleKey: invite.role_key },
+      p_reason: 'Refreshed manual verified-account onboarding instructions', p_request_id: req.requestId || null,
+      p_outcome: 'success', p_metadata: { email: invite.email, roleKey: invite.role_key, deliveryMode: 'manual_verified_account' },
     });
     if (auditError) throw auditError;
-    return res.json({ resent: true, invitationId: invite.id, expiresAt: invite.expires_at });
+    const inviteUrl = String(process.env.MAIN_APP_URL || 'https://zannychat.vercel.app').replace(/\/+$/, '');
+    return res.json({ resent: true, delivery: 'manual_verified_account', inviteUrl, invitationId: invite.id, expiresAt: invite.expires_at });
   } catch (error) {
     console.error('[admin-staff-invites] resend failed:', error?.message || error);
     return res.status(503).json({ error: 'The invitation email could not be resent.' });
@@ -175,6 +171,53 @@ router.post('/:inviteId/revoke', requireAdminSession, async (req, res) => {
   } catch (error) {
     console.error('[admin-staff-invites] revoke failed:', error?.message || error);
     return res.status(503).json({ error: 'The invitation could not be revoked.' });
+  }
+});
+
+
+router.get('/mine', inviteLimiter, async (req, res) => {
+  const accessToken = typeof req.headers.authorization === 'string'
+    ? req.headers.authorization.replace(/^Bearer\s+/i, '') : '';
+  if (accessToken.length < 20 || accessToken.length > 8192) {
+    return res.status(401).json({ error: 'Sign in to view staff invitations.' });
+  }
+  try {
+    const { data: authData, error: authError } = await supabaseAdmin.auth.getUser(accessToken);
+    const user = authData?.user;
+    if (authError || !user?.id || !user.email || !user.email_confirmed_at) {
+      return res.status(401).json({ error: 'A verified ZannyChat account is required.' });
+    }
+    const { data, error } = await supabaseAdmin.rpc('list_my_platform_admin_invites', { p_user_id: user.id });
+    if (error) throw error;
+    return res.json({ invitations: (data || []).map((row) => ({ ...row, status: 'pending' })) });
+  } catch (error) {
+    console.error('[admin-staff-invites] member list failed:', error?.message || error);
+    return res.status(503).json({ error: 'Your staff invitations are temporarily unavailable.' });
+  }
+});
+
+router.post('/decline', inviteLimiter, async (req, res) => {
+  const inviteId = String(req.body?.inviteId || '');
+  const accessToken = typeof req.headers.authorization === 'string'
+    ? req.headers.authorization.replace(/^Bearer\s+/i, '') : '';
+  if (!UUID.test(inviteId) || accessToken.length < 20 || accessToken.length > 8192) {
+    return res.status(400).json({ error: 'A valid invitation and signed-in account are required.' });
+  }
+  try {
+    const { data: authData, error: authError } = await supabaseAdmin.auth.getUser(accessToken);
+    const user = authData?.user;
+    if (authError || !user?.id || !user.email || !user.email_confirmed_at) {
+      return res.status(401).json({ error: 'A verified ZannyChat account is required.' });
+    }
+    const { data, error } = await supabaseAdmin.rpc('decline_platform_admin_invite', {
+      p_invite_id: inviteId, p_user_id: user.id,
+    });
+    if (error) throw error;
+    if (data !== true) return res.status(404).json({ error: 'This invitation is no longer available.' });
+    return res.json({ declined: true, invitationId: inviteId });
+  } catch (error) {
+    console.error('[admin-staff-invites] decline failed:', error?.message || error);
+    return res.status(503).json({ error: 'The invitation could not be declined.' });
   }
 });
 
