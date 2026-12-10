@@ -18,11 +18,19 @@ The percentages apply to eligible net provider proceeds from purchased Sparks al
 - A tier change affects new eligible gift earnings only. Each earnings ledger row snapshots the exact tier and basis-point share applied at the time of accrual.
 - PK scoring remains a separate points system and does not create cash earnings.
 
+## Current Standard policy draft
+
+The owner-approved Standard policy draft is recorded in production with:
+
+- Creator share: 75% (7,500 basis points).
+- Earnings clearance: 48 hours.
+- Minimum withdrawal: ₦5,000 (500,000 kobo).
+
+The draft is **inactive**. Production verification currently shows zero active reward rules and one inactive Standard draft. This records the commercial settings only; it does not start creator earnings, activate Sparks packages, or enable withdrawals or transfers. The draft and its creation are recorded in the append-only finance audit.
+
 ## Settlement readiness and activation gate
 
-The standard policy draft remains inactive until an administrator enters the approved clearance period and minimum withdrawal amount. Even after that, activation is blocked unless LIVE_CREATOR_REVENUE_SETTLEMENT_READY=true.
-
-This environment variable must remain unset or false until finance/operations has verified, end to end:
+The Standard policy draft is configured but remains inactive unless and until LIVE_CREATOR_REVENUE_SETTLEMENT_READY=true is deliberately approved. That flag must remain unset or false until finance/operations has verified, end to end:
 
 1. The actual provider proceeds basis for each enabled payment rail.
 2. Provider processing/store fees and any applicable transaction taxes are correctly represented without double deduction.
@@ -33,4 +41,4 @@ The current purchase ledger records provider fee deductions, including the verif
 
 ## Payout separation
 
-This policy does not enable withdrawals, bank verification, or payout transfers. Payout review remains a separate permission and all payout gates remain independently controlled.
+This policy does not enable withdrawals, bank verification, or payout transfers. Payout-profile verification is separately permissioned through finance.payouts.review; that role does not activate a reward rule or enable transfer execution. All payout gates remain independently controlled.
