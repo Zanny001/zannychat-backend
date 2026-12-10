@@ -2,8 +2,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 
-const route = fs.readFileSync(new URL('../src/routes/liveRiskOperations.js', import.meta.url), 'utf8');
-const index = fs.readFileSync(new URL('../src/index.js', import.meta.url), 'utf8');
+const route = fs.readFileSync(require('node:path').join(__dirname, '../src/routes/liveRiskOperations.js'), 'utf8');
+const index = fs.readFileSync(require('node:path').join(__dirname, '../src/index.js'), 'utf8');
 
 test('LIVE risk operations queue is restricted to independent admin session and finance read permission', () => {
   assert.match(route, /requireAdminSession/);
