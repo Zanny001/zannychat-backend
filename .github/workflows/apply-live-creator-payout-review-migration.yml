@@ -1,13 +1,7 @@
-name: Creator payout verification migration
+name: Verify creator payout verification request migration
 
 on:
   workflow_dispatch:
-    inputs:
-      confirm_production_apply:
-        description: "Apply exactly migration 20261210150249 after the dry-run passes"
-        required: true
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -17,8 +11,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  migration:
-    name: Preview or apply the exact creator payout review migration
+  verify:
+    name: Verify production payout verification request migration
     runs-on: ubuntu-latest
     environment: production
     env:
@@ -33,98 +27,27 @@ jobs:
         with:
           version: v2.stable
 
-      - name: Validate credentials
+      - name: Validate credentials and link production
         run: |
           set -euo pipefail
           test -n "$SUPABASE_ACCESS_TOKEN" || { echo "::error::Missing SUPABASE_ACCESS_TOKEN"; exit 1; }
           test -n "$SUPABASE_DB_PASSWORD" || { echo "::error::Missing SUPABASE_DB_PASSWORD"; exit 1; }
           supabase --version
-
-      - name: Build isolated migration workspace
-        id: workspace
-        run: |
-          set -euo pipefail
-          WORKDIR="$(mktemp -d "${RUNNER_TEMP}/zannychat-payout-review.XXXXXX")"
-          mkdir -p "$WORKDIR/supabase/migrations"
-          find supabase/migrations -maxdepth 1 -type f -name '20*.sql' -exec cp {} "$WORKDIR/supabase/migrations/" \;
-          for version in 0059 0065 0067 0069 0075; do
-            matches=(supabase/migrations/"${version}"*.sql)
-            test -f "${matches[0]}" || { echo "::error::Missing applied migration source ${version}"; exit 1; }
-            cp "${matches[0]}" "$WORKDIR/supabase/migrations/"
-          done
-          cat > "$WORKDIR/supabase/config.toml" <<'TOML'
-          project_id = "zannychat-payout-review-migration"
-          [db.migrations]
-          enabled = true
-          [db.seed]
-          enabled = false
-          TOML
-          test -f "$WORKDIR/supabase/migrations/20261210150249_live_creator_payout_review_requests.sql"
-          printf 'workdir=%s\n' "$WORKDIR" >> "$GITHUB_OUTPUT"
-
-      - name: Link production and verify the exact pending migration
-        env:
-          WORKDIR: ${{ steps.workspace.outputs.workdir }}
-        run: |
-          set -euo pipefail
-          cd "$WORKDIR"
           supabase link --project-ref vithpppgyjmazxvogvno --password "$SUPABASE_DB_PASSWORD"
-          MIGRATION_LIST="$(supabase migration list --linked)"
-          printf '%s\n' "$MIGRATION_LIST"
-          PENDING="$(printf '%s\n' "$MIGRATION_LIST" | awk -F'|' '/^[[:space:]]*`?[0-9]+`?[[:space:]]*\|/ {
-            local_version=$1
-            remote_version=$2
-            gsub(/[`[:space:]]/, "", local_version)
-            gsub(/[`[:space:]]/, "", remote_version)
-            if (local_version != "" && remote_version == "") print local_version
-          }' | sort)"
+
+      - name: Verify the exact migration version is recorded in production
+        run: |
+          set -euo pipefail
           EXPECTED="20261210150249"
-          if [ "$PENDING" != "$EXPECTED" ]; then
-            echo "::error::Refusing to continue: production pending migrations do not match the one approved migration."
-            printf 'Expected:\n%s\nActual:\n%s\n' "$EXPECTED" "$PENDING"
-            exit 1
-          fi
-
-      - name: Production dry-run
-        env:
-          WORKDIR: ${{ steps.workspace.outputs.workdir }}
-        run: |
-          set -euo pipefail
-          cd "$WORKDIR"
-          supabase db push --dry-run --linked
-
-      - name: Apply the single approved migration
-        if: inputs.confirm_production_apply == true
-        env:
-          WORKDIR: ${{ steps.workspace.outputs.workdir }}
-        run: |
-          set -euo pipefail
-          cd "$WORKDIR"
-          supabase db push --linked --yes
-
-      - name: Verify production migration history
-        if: inputs.confirm_production_apply == true
-        env:
-          WORKDIR: ${{ steps.workspace.outputs.workdir }}
-        run: |
-          set -euo pipefail
-          cd "$WORKDIR"
           MIGRATION_LIST="$(supabase migration list --linked)"
-          printf '%s\n' "$MIGRATION_LIST"
-          PENDING="$(printf '%s\n' "$MIGRATION_LIST" | awk -F'|' '/^[[:space:]]*`?[0-9]+`?[[:space:]]*\|/ {
-            local_version=$1
+          printf '%s\\n' "$MIGRATION_LIST"
+          REMOTE_APPLIED="$(printf '%s\\n' "$MIGRATION_LIST" | awk -F'|' -v expected="$EXPECTED" '/^[[:space:]]*`?[0-9]+`?[[:space:]]*\\|/ {
             remote_version=$2
-            gsub(/[`[:space:]]/, "", local_version)
             gsub(/[`[:space:]]/, "", remote_version)
-            if (local_version != "" && remote_version == "") print local_version
-          }' | sort)"
-          if [ -n "$PENDING" ]; then
-            echo "::error::Unexpected pending production migrations remain."
-            printf '%s\n' "$PENDING"
+            if (remote_version == expected) print remote_version
+          }')"
+          if [ "$REMOTE_APPLIED" != "$EXPECTED" ]; then
+            echo "::error::Creator payout verification request migration is not recorded in production."
             exit 1
           fi
-          echo "Creator payout verification migration is applied and production history is clean."
-
-      - name: Confirm preview-only mode
-        if: inputs.confirm_production_apply != true
-        run: echo "Dry-run passed. No production schema changes were applied. Re-run with explicit confirmation to apply."
+          echo "Production records migration $EXPECTED as applied."
