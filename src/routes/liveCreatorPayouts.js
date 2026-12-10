@@ -204,77 +204,16 @@ router.post('/request', async (req, res) => {
       throw error;
     }
 
-    try {
-      const { data: beneficiary, error: beneficiaryError } = await supabaseAdmin.from('live_payout_beneficiaries')
-        .select('provider,provider_beneficiary_token,status')
-        .eq('id', beneficiaryId).eq('creator_id', req.user.id).single();
-      if (beneficiaryError) {
-        const error = new Error('Could not load the selected verified bank account');
-        error.providerRejected = true;
-        throw error;
-      }
-      if (beneficiary.provider !== 'zannypay' || beneficiary.status !== 'verified' || !beneficiary.provider_beneficiary_token) {
-        const error = new Error('A verified ZannyPay beneficiary is required');
-        error.providerRejected = true;
-        throw error;
-      }
-
-      const { error: providerMarkError } = await supabaseAdmin.from('live_creator_payouts')
-        .update({ provider: 'zannypay', updated_at: new Date().toISOString() })
-        .eq('id', payout.id).eq('status', 'requested');
-      if (providerMarkError) {
-        await supabaseAdmin.from('live_creator_payouts')
-          .update({ status: 'failed', failure_code: 'partner_provider_not_ready', failure_message: 'ZannyPay provider configuration could not be recorded', updated_at: new Date().toISOString() })
-          .eq('id', payout.id).eq('status', 'requested');
-        throw providerMarkError;
-      }
-      const transfer = await zannyPayPartnerRequest('/partner/payouts', {
-        method: 'POST',
-        body: {
-          payoutId: payout.id,
-          idempotencyKey: 'zannychat-payout-' + payout.id,
-          amountKobo: amountMinor,
-          currency: 'NGN',
-          beneficiaryToken: beneficiary.provider_beneficiary_token,
-          reason: 'ZannyChat LIVE creator earnings',
-        },
-      });
-      const payoutStatus = transfer.status === 'completed' ? 'paid'
-        : transfer.status === 'failed' ? 'failed' : 'processing';
-      const timestamp = new Date().toISOString();
-      const update = {
-        provider: 'zannypay',
-        provider_reference: transfer.reference,
-        provider_transfer_code: transfer.transferCode || null,
-        status: payoutStatus,
-        updated_at: timestamp,
-        ...(payoutStatus === 'paid' || payoutStatus === 'failed' ? { completed_at: timestamp } : {}),
-        ...(payoutStatus === 'failed' ? { failure_code: transfer.failureCode || 'provider_failed', failure_message: 'ZannyPay reported a failed transfer' } : {}),
-      };
-      const { data: updatedPayout, error: updateError } = await supabaseAdmin.from('live_creator_payouts')
-        .update(update).eq('id', payout.id).eq('status', 'requested')
-        .select('id,status').maybeSingle();
-      if (updateError) throw updateError;
-      const current = updatedPayout || (await supabaseAdmin.from('live_creator_payouts')
-        .select('id,status').eq('id', payout.id).maybeSingle()).data;
-      if (payoutStatus === 'failed') {
-        return res.status(502).json({ error: 'The payout provider rejected the withdrawal. Reserved earnings have been released.' });
-      }
-      return res.status(202).json({
-        payout: { id: payout.id, amountMinor, currency: 'NGN', status: current?.status || 'requested', reference: transfer.reference },
-      });
-    } catch (providerError) {
-      if (providerError?.providerRejected) {
-        await supabaseAdmin.from('live_creator_payouts')
-          .update({ provider: 'zannypay', status: 'failed', failure_message: 'ZannyPay rejected the payout request', updated_at: new Date().toISOString() })
-          .eq('id', payout.id).eq('status', 'requested');
-        return res.status(502).json({ error: 'The payout provider rejected the withdrawal. Reserved earnings have been released.' });
-      }
-      console.error('[live-payouts] ZannyPay transfer submission outcome is uncertain:', providerError?.message || providerError);
-      return res.status(202).json({
-        payout: { id: payout.id, amountMinor, currency: 'NGN', status: 'requested', reference, reconciliationPending: true },
-      });
-    }
+    return res.status(202).json({
+      payout: {
+        id: payout.id,
+        amountMinor,
+        currency: 'NGN',
+        status: payout.status || 'requested',
+        reviewStatus: payout.review_status || 'pending',
+      },
+      message: 'Your withdrawal is reserved and awaiting finance review. You will see its status here when a reviewer makes a decision.',
+    });
   } catch (error) {
     console.error('[live-payouts] payout request failed:', error?.message || error);
     return res.status(503).json({ error: 'Could not create this withdrawal request' });
@@ -284,7 +223,7 @@ router.post('/request', async (req, res) => {
 router.get('/history', async (req, res) => {
   try {
     const { data, error } = await supabaseAdmin.from('live_creator_payouts')
-      .select('id,beneficiary_id,amount_minor,currency,status,provider_reference,failure_code,failure_message,requested_at,completed_at,updated_at')
+      .select('id,beneficiary_id,amount_minor,currency,status,review_status,provider_reference,failure_code,failure_message,requested_at,completed_at,updated_at')
       .eq('creator_id', req.user.id).order('requested_at', { ascending: false }).limit(50);
     if (error) throw error;
     return res.json({ payouts: data || [] });
