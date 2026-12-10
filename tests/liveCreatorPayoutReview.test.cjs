@@ -11,19 +11,22 @@ const migration = fs.readFileSync(
 const index = fs.readFileSync(path.join(__dirname, '../src/index.js'), 'utf8');
 const migrationWorkflow = fs.readFileSync(path.join(__dirname, '../.github/workflows/apply-live-creator-payout-review-migration.yml'), 'utf8');
 
-test('payout review administration is disabled without an explicit UUID allowlist', () => {
-  assert.match(route, /LIVE_PAYOUT_ADMIN_USER_IDS/);
-  assert.match(route, /allowed\.size === 0/);
-  assert.match(route, /return res\.status\(503\)/);
-  assert.match(route, /allowed\.has\(String\(req\.user\?\.id/);
+test('payout review administration uses independent admin sessions and the staff permission registry', () => {
+  assert.match(route, /requireAdminSession/);
+  assert.match(route, /router\.use\(requireAdminSession/);
+  assert.match(route, /has_platform_admin_permission/);
+  assert.match(route, /finance\.payouts\.review/);
+  assert.match(route, /finance\.economy\.manage/);
+  assert.doesNotMatch(route, /LIVE_PAYOUT_ADMIN_USER_IDS/);
+  assert.doesNotMatch(route, /payoutReviewAdminIds/);
 });
 
-test('the access probe reveals only the current authenticated user allowlist result', () => {
+test('the access probe reports only the current administrator permission result', () => {
   assert.match(route, /router\.get\('\/access'/);
-  assert.match(route, /isAdmin: payoutReviewAdminIds\(\)\.has\(String\(req\.user\?\.id/);
+  assert.match(route, /isAdmin: await hasPayoutReviewPermission\(req\.user\?\.id\)/);
 });
 
-test('only allowlisted admins can access the queue and submit verification decisions', () => {
+test('only staff with payout review or finance management permission can access the queue and submit decisions', () => {
   assert.match(route, /router\.get\('\/queue', requirePayoutReviewAdmin/);
   assert.match(route, /router\.post\('\/:creatorId', requirePayoutReviewAdmin/);
   assert.match(route, /verificationReference\.trim\(\)/);
@@ -48,7 +51,6 @@ test('review decisions and reviewer identity are stored in a service-role-only a
 test('admin payout review route is mounted behind authentication', () => {
   assert.match(index, /app\.use\('\/live\/admin\/payout-review', liveCreatorPayoutReviewRouter\)/);
 });
-
 
 test('creator payout review migration is guarded by an exact pending-set check and explicit apply confirmation', () => {
   assert.match(migrationWorkflow, /workflow_dispatch/);
