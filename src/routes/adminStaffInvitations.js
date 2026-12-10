@@ -125,6 +125,40 @@ router.post('/accept', inviteLimiter, async (req, res) => {
   }
 });
 
+router.post('/:inviteId/resend', inviteLimiter, requireAdminSession, async (req, res) => {
+  const inviteId = String(req.params.inviteId || '');
+  if (!UUID.test(inviteId)) return res.status(400).json({ error: 'Invalid invitation identifier.' });
+  try {
+    if (!await hasManagePermission(req.user.id)) return res.status(403).json({ error: 'Your staff role cannot resend invitations.' });
+    const { data: rows, error } = await supabaseAdmin.rpc('list_platform_admin_invites', { p_actor_id: req.user.id });
+    if (error) throw error;
+    const invite = (rows || []).find((item) => item.id === inviteId);
+    if (!invite || invite.accepted_at || invite.revoked_at || new Date(invite.expires_at).getTime() <= Date.now()) {
+      return res.status(409).json({ error: 'Only an unexpired pending invitation can be resent. Create a new invitation if this one has expired.' });
+    }
+    const baseUrl = String(process.env.ADMIN_DASHBOARD_URL || 'https://zannychat-admin.vercel.app').replace(new RegExp('/+$'), '');
+    const redirectTo = baseUrl + '/staff/accept?inviteId=' + encodeURIComponent(invite.id);
+    const { error: deliveryError } = await supabaseAdmin.auth.signInWithOtp({
+      email: invite.email, options: { emailRedirectTo: redirectTo, shouldCreateUser: false },
+    });
+    if (deliveryError) {
+      console.warn('[admin-staff-invites] resend email failed:', deliveryError.message || deliveryError);
+      return res.status(502).json({ error: 'The invitation remains pending, but its email could not be resent. Check Supabase Auth email delivery and retry.' });
+    }
+    const { error: auditError } = await supabaseAdmin.rpc('record_admin_audit_event', {
+      p_actor_id: req.user.id, p_action: 'platform.staff.invite.resent',
+      p_target_type: 'platform_staff_invite', p_target_id: invite.id,
+      p_reason: 'Resent staff invitation email', p_request_id: req.requestId || null,
+      p_outcome: 'success', p_metadata: { email: invite.email, roleKey: invite.role_key },
+    });
+    if (auditError) throw auditError;
+    return res.json({ resent: true, invitationId: invite.id, expiresAt: invite.expires_at });
+  } catch (error) {
+    console.error('[admin-staff-invites] resend failed:', error?.message || error);
+    return res.status(503).json({ error: 'The invitation email could not be resent.' });
+  }
+});
+
 router.post('/:inviteId/revoke', requireAdminSession, async (req, res) => {
   const inviteId = String(req.params.inviteId || '');
   const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
