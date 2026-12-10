@@ -1,5 +1,5 @@
 const { supabaseAdmin } = require('../config/supabaseAdmin');
-const { zannyPayPartnerRequest } = require('../utils/zannyPayPartnerClient');
+const { isZannyPayPartnerConfigured, zannyPayPartnerRequest } = require('../utils/zannyPayPartnerClient');
 
 async function updatePayout(db, payoutId, patch) {
   const { data, error } = await db.from('live_creator_payouts')
@@ -62,6 +62,17 @@ async function submitApprovedCreatorPayout(payoutId, {
       updated_at: now().toISOString(),
     });
     return { payoutId: payout.id, status: 'failed', reviewStatus: 'approved', submitted: false };
+  }
+
+  if (process.env.ZANNYPAY_PARTNER_API_ENABLED !== 'true' || !isZannyPayPartnerConfigured()) {
+    return {
+      payoutId: payout.id,
+      status: 'requested',
+      reviewStatus: 'approved',
+      submitted: false,
+      submissionBlocked: true,
+      reason: 'partner_not_configured',
+    };
   }
 
   let transfer;
