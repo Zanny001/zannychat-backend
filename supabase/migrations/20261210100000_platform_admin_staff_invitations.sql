@@ -134,6 +134,20 @@ as $function$
   );
 $function$;
 
+
+create or replace function public.get_platform_admin_credential(p_email text)
+returns table(admin_id uuid,email text,password_hash text)
+language sql security definer set search_path = ''
+as $function$
+  select c.admin_id,c.email,c.password_hash
+  from private.platform_admin_credentials c
+  join private.platform_admin_staff s on s.user_id=c.admin_id and s.enabled
+  where c.enabled and c.email=lower(trim(p_email))
+  limit 1;
+$function$;
+revoke all on function public.get_platform_admin_credential(text) from public,anon,authenticated;
+grant execute on function public.get_platform_admin_credential(text) to service_role;
+
 revoke all on function public.create_platform_admin_invite(uuid,text,text,text,text) from public,anon,authenticated;
 revoke all on function public.accept_platform_admin_invite(uuid,uuid,text,text) from public,anon,authenticated;
 revoke all on function public.revoke_platform_admin_invite(uuid,uuid,text) from public,anon,authenticated;
