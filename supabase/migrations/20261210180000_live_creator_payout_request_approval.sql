@@ -1,5 +1,10 @@
 BEGIN;
 
+-- The super-admin role retains top-level oversight of creator payout decisions.
+INSERT INTO private.platform_admin_role_permissions (role_key, permission_key)
+VALUES ('super_admin', 'finance.payouts.review')
+ON CONFLICT (role_key, permission_key) DO NOTHING;
+
 ALTER TABLE public.live_creator_payouts
   ADD COLUMN IF NOT EXISTS review_status text NOT NULL DEFAULT 'pending',
   ADD COLUMN IF NOT EXISTS reviewed_by uuid REFERENCES auth.users(id) ON DELETE RESTRICT,
