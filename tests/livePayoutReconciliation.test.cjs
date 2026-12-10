@@ -191,6 +191,26 @@ test('reconciles ZannyPay partner payouts by stable payout ID and exact amount',
   assert.equal(state.updates[0].values.provider_transfer_code, 'TRF_partner');
 });
 
+
+test('releases a ZannyPay reservation after the delayed status lookup confirms no partner payout record exists', async () => {
+  const payout = makePayout({ provider: 'zannypay' });
+  const { supabase, state } = fakeSupabase([payout]);
+  const summary = await reconcilePendingCreatorPayouts({
+    supabase,
+    secret: null,
+    partnerRequest: async () => {
+      const error = new Error('not found');
+      error.statusCode = 404;
+      throw error;
+    },
+    now: new Date('2026-11-23T10:10:00.000Z'),
+    logger: { info() {}, warn() {} },
+  });
+  assert.equal(summary.reconciled, 1);
+  assert.equal(state.updates[0].values.status, 'failed');
+  assert.equal(state.updates[0].values.failure_code, 'partner_payout_not_found');
+});
+
 test('does not settle a ZannyPay payout when its returned amount or payout ID differs', async () => {
   const payout = makePayout({ provider: 'zannypay' });
   const { supabase, state } = fakeSupabase([payout]);
