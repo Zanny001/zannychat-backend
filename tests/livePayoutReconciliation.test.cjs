@@ -288,9 +288,16 @@ test('does not settle a ZannyPay payout when its returned amount or payout ID di
   assert.equal(state.updates.length, 0);
 });
 
-test('reconciliation stays disabled without Paystack credentials', async () => {
+test('reconciliation stays disabled without Paystack or ZannyPay partner credentials', async () => {
   const { supabase } = fakeSupabase([]);
+  const keys = ['ZANNYPAY_PARTNER_API_ENABLED', 'ZANNYPAY_PARTNER_BASE_URL', 'ZANNYPAY_PARTNER_KEY_ID', 'ZANNYPAY_PARTNER_HMAC_SECRET'];
+  const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+  keys.forEach((key) => { delete process.env[key]; });
   const summary = await reconcilePendingCreatorPayouts({ supabase, secret: '' });
+  keys.forEach((key) => {
+    if (previous[key] === undefined) delete process.env[key];
+    else process.env[key] = previous[key];
+  });
   assert.deepEqual(summary, { skipped: true, reason: 'paystack_not_configured' });
 });
 
