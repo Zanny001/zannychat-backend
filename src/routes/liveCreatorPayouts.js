@@ -114,8 +114,8 @@ router.post('/beneficiaries', async (req, res) => {
     return res.status(503).json({ error: 'Bank verification is not configured yet' });
   }
   const { bankCode, accountNumber } = req.body || {};
-  if (typeof bankCode !== 'string' || !/^\\d{2,8}$/.test(bankCode)
-      || typeof accountNumber !== 'string' || !/^\\d{10}$/.test(accountNumber)) {
+  if (typeof bankCode !== 'string' || !/^\d{2,8}$/.test(bankCode)
+      || typeof accountNumber !== 'string' || !/^\d{10}$/.test(accountNumber)) {
     return res.status(400).json({ error: 'Enter a valid bank and 10-digit account number' });
   }
   try {
