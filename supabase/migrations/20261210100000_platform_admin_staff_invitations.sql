@@ -96,7 +96,7 @@ begin
    values(p_user_id,v_auth_email,p_password_hash,true)
    on conflict(admin_id) do update set email=excluded.email,password_hash=excluded.password_hash,enabled=true,updated_at=now();
   update private.platform_admin_invites set accepted_at=now() where id=p_invite_id;
-  perform public.record_admin_audit_event(v_invite.invited_by,'platform.staff.invite.accepted','platform_staff',p_user_id,v_invite.reason,null,'success',
+  perform public.record_admin_audit_event(p_user_id,'platform.staff.invite.accepted','platform_staff',p_user_id,v_invite.reason,null,'success',
     jsonb_build_object('inviteId',p_invite_id,'roleKey',v_invite.role_key));
   return query select p_user_id,v_auth_email,v_invite.role_key;
 end;
@@ -134,6 +134,19 @@ as $function$
   );
 $function$;
 
+
+
+create or replace function public.list_platform_admin_invites(p_actor_id uuid)
+returns table(id uuid,email text,full_name text,role_key text,reason text,expires_at timestamptz,accepted_at timestamptz,revoked_at timestamptz,created_at timestamptz)
+language sql security definer set search_path = ''
+as $function$
+  select i.id,i.email,i.full_name,i.role_key,i.reason,i.expires_at,i.accepted_at,i.revoked_at,i.created_at
+  from private.platform_admin_invites i
+  where public.has_platform_admin_permission(p_actor_id,'platform.staff.manage')
+  order by i.created_at desc limit 100;
+$function$;
+revoke all on function public.list_platform_admin_invites(uuid) from public,anon,authenticated;
+grant execute on function public.list_platform_admin_invites(uuid) to service_role;
 
 create or replace function public.get_platform_admin_credential(p_email text)
 returns table(admin_id uuid,email text,password_hash text)
