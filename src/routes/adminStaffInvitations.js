@@ -83,9 +83,7 @@ router.post('/', inviteLimiter, requireAdminSession, async (req, res) => {
 router.get('/', requireAdminSession, async (req, res) => {
   try {
     if (!await hasManagePermission(req.user.id)) return res.status(403).json({ error: 'Your staff role cannot view invitations.' });
-    const { data, error } = await supabaseAdmin.from('platform_admin_invites')
-      .select('id,email,full_name,role_key,reason,expires_at,accepted_at,revoked_at,created_at')
-      .order('created_at', { ascending: false }).limit(100);
+    const { data, error } = await supabaseAdmin.rpc('list_platform_admin_invites', { p_actor_id: req.user.id });
     if (error) throw error;
     const now = Date.now();
     return res.json({ invitations: (data || []).map((row) => ({ ...row,
