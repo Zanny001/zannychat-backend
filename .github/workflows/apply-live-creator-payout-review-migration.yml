@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm_production_apply:
-        description: "Apply exactly migration 20261209084500 after the dry-run passes"
+        description: "Apply exactly migration 20261210150249 after the dry-run passes"
         required: true
         type: boolean
         default: false
@@ -59,7 +59,7 @@ jobs:
           [db.seed]
           enabled = false
           TOML
-          test -f "$WORKDIR/supabase/migrations/20261209084500_live_creator_payout_review_requests.sql"
+          test -f "$WORKDIR/supabase/migrations/20261210150249_live_creator_payout_review_requests.sql"
           printf 'workdir=%s\n' "$WORKDIR" >> "$GITHUB_OUTPUT"
 
       - name: Link production and verify the exact pending migration
@@ -78,7 +78,7 @@ jobs:
             gsub(/[`[:space:]]/, "", remote_version)
             if (local_version != "" && remote_version == "") print local_version
           }' | sort)"
-          EXPECTED="20261209084500"
+          EXPECTED="20261210150249"
           if [ "$PENDING" != "$EXPECTED" ]; then
             echo "::error::Refusing to continue: production pending migrations do not match the one approved migration."
             printf 'Expected:\n%s\nActual:\n%s\n' "$EXPECTED" "$PENDING"
