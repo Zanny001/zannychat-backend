@@ -36,8 +36,6 @@ async function submitApprovedCreatorPayout(payoutId, {
     return { payoutId: payout.id, status: payout.status, reviewStatus: payout.review_status, submitted: false };
   }
   if (payout.provider !== 'zannypay' || payout.currency !== 'NGN') {
-    const error = new Error('Approved payout does not satisfy the ZannyPay provider contract');
-    error.providerRejected = true;
     await updatePayout(db, payout.id, {
       status: 'failed',
       failure_code: 'partner_contract_invalid',
