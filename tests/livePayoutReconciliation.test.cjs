@@ -67,6 +67,7 @@ function makePayout(overrides = {}) {
     amount_minor: 250000,
     currency: 'NGN',
     status: 'requested',
+    review_status: 'approved',
     requested_at: '2026-11-23T10:00:00.000Z',
     ...overrides,
   };
@@ -163,6 +164,22 @@ test('does not mutate a payout when verified amount or currency differs', async 
   assert.equal(state.updates.length, 0);
 });
 
+
+test('does not reconcile or fail a ZannyPay payout while it is awaiting finance review', async () => {
+  const payout = makePayout({ provider: 'zannypay', review_status: 'pending' });
+  const { supabase, state } = fakeSupabase([payout]);
+  let calls = 0;
+  const summary = await reconcilePendingCreatorPayouts({
+    supabase,
+    secret: null,
+    partnerRequest: async () => { calls += 1; throw new Error('must not call provider'); },
+    logger: { info() {}, warn() {} },
+  });
+  assert.equal(summary.pending, 1);
+  assert.equal(summary.errors, 0);
+  assert.equal(calls, 0);
+  assert.equal(state.updates.length, 0);
+});
 
 test('reconciles ZannyPay partner payouts by stable payout ID and exact amount', async () => {
   const payout = makePayout({ provider: 'zannypay' });
