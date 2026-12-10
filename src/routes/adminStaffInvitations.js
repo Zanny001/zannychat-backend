@@ -60,6 +60,16 @@ router.post('/', inviteLimiter, requireAdminSession, async (req, res) => {
         delivery: 'in_app',
       });
     }
+    if (invite.recipient_user_id) {
+      const { error: auditError } = await supabaseAdmin.rpc('record_admin_audit_event', {
+        p_actor_id: req.user.id, p_action: 'platform.staff.invite.resent',
+        p_target_type: 'platform_staff_invite', p_target_id: invite.id,
+        p_reason: 'Refreshed in-app staff invitation availability', p_request_id: req.requestId || null,
+        p_outcome: 'success', p_metadata: { email: invite.email, roleKey: invite.role_key, deliveryMode: 'in_app' },
+      });
+      if (auditError) throw auditError;
+      return res.json({ resent: true, delivery: 'in_app', invitationId: invite.id, expiresAt: invite.expires_at });
+    }
     const baseUrl = String(process.env.ADMIN_DASHBOARD_URL || 'https://zannychat-admin.vercel.app').replace(/\/+$/, '');
     const redirectTo = baseUrl + '/staff/accept?inviteId=' + encodeURIComponent(invite.invite_id);
     let delivery;
@@ -98,7 +108,7 @@ router.get('/', requireAdminSession, async (req, res) => {
     if (error) throw error;
     const now = Date.now();
     return res.json({ invitations: (data || []).map((row) => ({ ...row,
-      status: row.accepted_at ? 'accepted' : row.revoked_at ? 'revoked' : new Date(row.expires_at).getTime() <= now ? 'expired' : 'pending',
+      status: row.accepted_at ? 'accepted' : row.revoked_at ? 'revoked' : row.declined_at ? 'declined' : new Date(row.expires_at).getTime() <= now ? 'expired' : 'pending',
     })) });
   } catch (error) {
     console.error('[admin-staff-invites] list failed:', error?.message || error);
@@ -192,7 +202,7 @@ router.post('/:inviteId/revoke', requireAdminSession, async (req, res) => {
 
 router.get('/mine', inviteLimiter, async (req, res) => {
   const accessToken = typeof req.headers.authorization === 'string'
-    ? req.headers.authorization.replace(/^Bearer\\s+/i, '') : '';
+    ? req.headers.authorization.replace(/^Bearer\s+/i, '') : '';
   if (accessToken.length < 20 || accessToken.length > 8192) {
     return res.status(401).json({ error: 'Sign in to view staff invitations.' });
   }
@@ -214,7 +224,7 @@ router.get('/mine', inviteLimiter, async (req, res) => {
 router.post('/decline', inviteLimiter, async (req, res) => {
   const inviteId = String(req.body?.inviteId || '');
   const accessToken = typeof req.headers.authorization === 'string'
-    ? req.headers.authorization.replace(/^Bearer\\s+/i, '') : '';
+    ? req.headers.authorization.replace(/^Bearer\s+/i, '') : '';
   if (!UUID.test(inviteId) || accessToken.length < 20 || accessToken.length > 8192) {
     return res.status(400).json({ error: 'A valid invitation and signed-in account are required.' });
   }
