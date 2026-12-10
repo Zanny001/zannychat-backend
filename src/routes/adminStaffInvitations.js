@@ -178,4 +178,51 @@ router.post('/:inviteId/revoke', requireAdminSession, async (req, res) => {
   }
 });
 
+
+router.get('/mine', inviteLimiter, async (req, res) => {
+  const accessToken = typeof req.headers.authorization === 'string'
+    ? req.headers.authorization.replace(/^Bearer\\s+/i, '') : '';
+  if (accessToken.length < 20 || accessToken.length > 8192) {
+    return res.status(401).json({ error: 'Sign in to view staff invitations.' });
+  }
+  try {
+    const { data: authData, error: authError } = await supabaseAdmin.auth.getUser(accessToken);
+    const user = authData?.user;
+    if (authError || !user?.id || !user.email || !user.email_confirmed_at) {
+      return res.status(401).json({ error: 'A verified ZannyChat account is required.' });
+    }
+    const { data, error } = await supabaseAdmin.rpc('list_my_platform_admin_invites', { p_user_id: user.id });
+    if (error) throw error;
+    return res.json({ invitations: (data || []).map((row) => ({ ...row, status: 'pending' })) });
+  } catch (error) {
+    console.error('[admin-staff-invites] member list failed:', error?.message || error);
+    return res.status(503).json({ error: 'Your staff invitations are temporarily unavailable.' });
+  }
+});
+
+router.post('/decline', inviteLimiter, async (req, res) => {
+  const inviteId = String(req.body?.inviteId || '');
+  const accessToken = typeof req.headers.authorization === 'string'
+    ? req.headers.authorization.replace(/^Bearer\\s+/i, '') : '';
+  if (!UUID.test(inviteId) || accessToken.length < 20 || accessToken.length > 8192) {
+    return res.status(400).json({ error: 'A valid invitation and signed-in account are required.' });
+  }
+  try {
+    const { data: authData, error: authError } = await supabaseAdmin.auth.getUser(accessToken);
+    const user = authData?.user;
+    if (authError || !user?.id || !user.email || !user.email_confirmed_at) {
+      return res.status(401).json({ error: 'A verified ZannyChat account is required.' });
+    }
+    const { data, error } = await supabaseAdmin.rpc('decline_platform_admin_invite', {
+      p_invite_id: inviteId, p_user_id: user.id,
+    });
+    if (error) throw error;
+    if (data !== true) return res.status(404).json({ error: 'This invitation is no longer available.' });
+    return res.json({ declined: true, invitationId: inviteId });
+  } catch (error) {
+    console.error('[admin-staff-invites] decline failed:', error?.message || error);
+    return res.status(503).json({ error: 'The invitation could not be declined.' });
+  }
+});
+
 module.exports = router;
