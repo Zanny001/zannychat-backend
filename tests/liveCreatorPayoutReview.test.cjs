@@ -9,7 +9,7 @@ const migration = fs.readFileSync(
   'utf8',
 );
 const index = fs.readFileSync(path.join(__dirname, '../src/index.js'), 'utf8');
-const approvalMigration = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261210180000_live_creator_payout_request_approval.sql'), 'utf8');
+const approvalMigration = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261210181251_live_creator_payout_request_approval.sql'), 'utf8');
 const migrationWorkflow = fs.readFileSync(path.join(__dirname, '../.github/workflows/apply-live-creator-payout-review-migration.yml'), 'utf8');
 
 test('payout review administration uses independent admin sessions and the dedicated staff permission', () => {
