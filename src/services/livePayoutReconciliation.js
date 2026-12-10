@@ -53,7 +53,7 @@ async function reconcilePendingCreatorPayouts({
   const cutoff = new Date(now.getTime() - minimumAgeMs).toISOString();
   const { data: payouts, error: queryError } = await supabase
     .from('live_creator_payouts')
-    .select('id,creator_id,beneficiary_id,provider,provider_reference,amount_minor,currency,status,requested_at,updated_at')
+    .select('id,creator_id,beneficiary_id,provider,provider_reference,amount_minor,currency,status,review_status,requested_at,updated_at')
     .in('status', ['requested', 'processing', 'paid'])
     .lt('requested_at', cutoff)
     .order('updated_at', { ascending: true })
@@ -63,6 +63,10 @@ async function reconcilePendingCreatorPayouts({
   const summary = { skipped: false, scanned: Array.isArray(payouts) ? payouts.length : 0, reconciled: 0, pending: 0, errors: 0 };
   for (const payout of Array.isArray(payouts) ? payouts : []) {
     try {
+      if (payout.provider === 'zannypay' && payout.review_status !== 'approved') {
+        summary.pending += 1;
+        continue;
+      }
       if (payout.provider === 'zannypay') {
         const request = partnerRequest || require('../utils/zannyPayPartnerClient').zannyPayPartnerRequest;
         const result = await request('/partner/payouts/' + encodeURIComponent(String(payout.id)));
