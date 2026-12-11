@@ -20,9 +20,10 @@ test('archive endpoints are authenticated, feature-gated and owner-scoped', () =
 });
 
 test('expired media is copied into private archive storage before live status finalization', () => {
-  const download = route.indexOf("storage.from('status-media').download");
-  const upload = route.indexOf("storage.from('status-archive')");
-  const finalize = route.indexOf("rpc('finalize_status_archive'");
+  const expiredRoute = route.slice(route.indexOf("router.post('/expired'"), route.indexOf("router.get('/',"));
+  const download = expiredRoute.indexOf("storage.from('status-media').download");
+  const upload = expiredRoute.indexOf("storage.from('status-archive')");
+  const finalize = expiredRoute.indexOf("rpc('finalize_status_archive'");
   assert.ok(download >= 0 && upload > download && finalize > upload);
   assert.match(route, /isSafeOwnerStatusPath/);
   assert.match(route, /failed: failed \+ \(more \? 1 : 0\)/);
