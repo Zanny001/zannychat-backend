@@ -1,0 +1,35 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const migration = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261211110000_status_public_discovery_opt_in.sql'), 'utf8');
+const route = fs.readFileSync(path.join(__dirname, '../src/routes/statusDiscovery.js'), 'utf8');
+const index = fs.readFileSync(path.join(__dirname, '../src/index.js'), 'utf8');
+
+test('Public Status discovery is disabled by default and requires explicit owner opt-in', () => {
+  assert.ok(migration.includes('discoverable boolean not null default false'));
+  assert.ok(migration.includes("new.audience = 'public'"));
+  assert.ok(migration.includes('Enable public Status discovery before publishing publicly'));
+  assert.ok(migration.includes("s.audience = 'public'"));
+  assert.ok(migration.includes('d.discoverable = true'));
+});
+
+test('Canonical Status visibility retains expiry, scheduled time, block and exclusion checks for public audience', () => {
+  assert.ok(migration.includes('s.expires_at > now()'));
+  assert.ok(migration.includes('s.scheduled_at is null or s.scheduled_at <= now()'));
+  assert.ok(migration.includes('public.blocked_users'));
+  assert.ok(migration.includes('public.status_excluded_users'));
+  assert.ok(migration.includes('s.audience = \'public\''));
+});
+
+test('Public discovery API uses opt-in settings and canonical visibility before signing private media', () => {
+  assert.ok(route.includes("router.put('/settings'"));
+  assert.ok(route.includes("router.get('/feed'"));
+  assert.ok(route.includes(".eq('audience', 'public')"));
+  assert.ok(route.includes("status_discovery_preferences"));
+  assert.ok(route.includes('get_status_report_target'));
+  assert.ok(route.includes('createSignedUrl'));
+  assert.ok(route.includes('Cache-Control'));
+  assert.ok(index.includes("app.use('/status/discovery', statusDiscoveryRouter)"));
+});
