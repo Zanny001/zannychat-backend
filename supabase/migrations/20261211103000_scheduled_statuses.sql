@@ -380,7 +380,7 @@ begin
   where status_id = p_status_id and owner_id = p_owner_id;
 
   update public.status_updates
-  set audience = 'only_me', scheduled_at = now(), expires_at = now()
+  set audience = 'only_me', scheduled_at = null, expires_at = now()
   where id = p_status_id and user_id = p_owner_id;
 
   return query select v_media_path;
@@ -438,6 +438,9 @@ begin
       update private.scheduled_statuses
       set state = 'expired', updated_at = now()
       where id = item.id;
+      update public.status_updates
+      set audience = 'only_me', scheduled_at = null
+      where id = item.status_id and user_id = item.owner_id;
       continue;
     end if;
 
