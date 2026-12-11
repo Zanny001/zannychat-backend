@@ -34,6 +34,7 @@ alter table public.status_audience_circle_members enable row level security;
 
 revoke all on table public.status_audience_circles, public.status_audience_circle_members from public, anon;
 grant select, insert, update, delete on table public.status_audience_circles to authenticated;
+revoke insert, update on table public.status_audience_circle_members from authenticated;
 grant select, delete on table public.status_audience_circle_members to authenticated;
 
 drop policy if exists "Owners manage their own status audience circles" on public.status_audience_circles;
