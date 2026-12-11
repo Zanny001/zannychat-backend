@@ -13,7 +13,7 @@ on:
       - "package-lock.json"
       - ".github/workflows/**"
   push:
-    branches: [main, fix/live-replay-egress-duration-fallback, fix/live-public-discovery-visibility-field]
+    branches: [main, fix/live-replay-egress-duration-fallback, fix/live-public-discovery-visibility-field, feat/status-crown-aurora-22-area]
     paths:
       - "src/**"
       - "tests/**"
