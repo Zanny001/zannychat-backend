@@ -66,7 +66,10 @@ drop policy if exists "Users can delete own statuses" on public.status_updates;
 create policy "Users can delete own statuses"
   on public.status_updates
   for delete to authenticated
-  using (user_id = (select auth.uid()) and scheduled_at is null);
+  using (
+    user_id = (select auth.uid())
+    and (scheduled_at is null or expires_at <= now())
+  );
 
 -- Expired content is not viewable, but the owner needs its metadata/path to
 -- retry private media cleanup. This policy is owner-only and expiry-scoped.
