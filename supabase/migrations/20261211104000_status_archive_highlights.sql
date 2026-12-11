@@ -241,6 +241,9 @@ declare
   v_ids uuid[] := coalesce(p_archive_ids, '{}'::uuid[]);
 begin
   if p_owner_id is null then raise exception 'Owner is required' using errcode = '22023'; end if;
+  -- Serialize per-owner Highlight creation so concurrent requests cannot exceed the cap.
+  perform 1 from auth.users u where u.id = p_owner_id for update;
+  if not found then raise exception 'Owner not found' using errcode = 'P0002'; end if;
   if p_title is null or char_length(btrim(p_title)) < 1 or char_length(btrim(p_title)) > 32 then
     raise exception 'Highlight title must be 1–32 characters' using errcode = '22023';
   end if;
