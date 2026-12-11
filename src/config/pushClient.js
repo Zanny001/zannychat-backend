@@ -62,7 +62,7 @@ async function sendPushToUser(userId, { title, body, data }) {
     && (!isStatusReply || row.status_replies_enabled !== false)
     && (!isStatusReaction || row.status_reactions_enabled !== false));
   if (eligibleRows.length === 0) {
-    return { sent: 0, failed: 0, noTokens: false, muted: isSupportAlert };
+    return { sent: 0, failed: 0, noTokens: false, muted: isSupportAlert || isStatusAlert };
   }
 
   const messages = eligibleRows.map((row) => {
