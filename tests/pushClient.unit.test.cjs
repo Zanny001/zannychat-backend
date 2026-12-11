@@ -61,3 +61,13 @@ test('background push sound respects account-local quiet hours and timezone', ()
   assert.match(source, /Intl\.DateTimeFormat/);
   assert.match(source, /default-silent/);
 });
+
+test('routes Status replies and reactions to independent per-device preferences and dedicated channels', () => {
+  const fs = require('node:fs');
+  const source = fs.readFileSync(require.resolve('../src/config/pushClient'), 'utf8');
+  assert.match(source, /status_replies_enabled !== false/);
+  assert.match(source, /status_reactions_enabled !== false/);
+  assert.match(source, /isStatusReply \|\| isStatusReaction/);
+  assert.match(source, /soundEnabled \? 'status' : 'status-silent'/);
+  assert.match(source, /isCallAlert \|\| isSupportAlert \|\| isStatusAlert/);
+});
