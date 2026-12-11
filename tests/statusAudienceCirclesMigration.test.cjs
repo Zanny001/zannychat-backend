@@ -23,8 +23,8 @@ test('custom Status circles are owner-scoped, RLS-protected and bounded', () => 
 test('circle membership is contact- and block-checked and never bypasses status visibility', () => {
   assert.match(migration, /conversation_participants mine[\s\S]*join public\.conversation_participants theirs/i);
   assert.match(migration, /public\.blocked_users b[\s\S]*b\.blocker_id = v_owner/i);
-  assert.match(migration, /status_audience_circle_members_owner_not_member check \\(owner_id <> member_id\\)/i);
-  assert.match(migration, /candidate\\.member_id = v_owner/i);
+  assert.ok(migration.includes('constraint status_audience_circle_members_owner_not_member check (owner_id <> member_id)'));
+  assert.ok(migration.includes('candidate.member_id = v_owner'));
   assert.match(migration, /replace_status_audience_circle_members/);
   assert.match(migration, /status_audience_recipients and can_view_status remains the final gate/i);
   assert.doesNotMatch(migration, /alter table public\.status_updates[\s\S]*disable row level security/i);
