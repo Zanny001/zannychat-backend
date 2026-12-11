@@ -16,7 +16,7 @@ test('status report target is resolved through the authenticated viewer RLS cont
   const handler = route.slice(start, end);
   assert.match(handler, /statusId/);
   assert.match(handler, /supabaseAdmin\\.rpc\\('get_status_report_target'/);
-  assert.match(handler, /p_status_id: statusId/);
+  assert.ok(handler.includes('p_status_id: statusId'));
   assert.match(handler, /p_viewer_id: req\\.user\\.id/);
   assert.match(handler, /visibleTargets/);
   assert.match(handler, /Status not found or no longer available/);
