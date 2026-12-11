@@ -224,3 +224,6 @@ This section supersedes the earlier kickoff note that described the branch as do
 - Public feed creator identity is privacy-aware: profile name and avatar are returned only where the profile/photo visibility settings permit them; otherwise a generic creator label is used.
 - Added backend contract tests and updated the guarded production migration workflow to an exact set of eight pending Status migrations through 20261211110000. Production preview/apply remains main-only; no migration has been applied.
 - Existing public Channels already have channel owner/moderator roles, subscriptions and post moderation/reporting surfaces; a dedicated Status-to-community publishing workflow and community discovery ranking still require implementation and E2E verification.
+
+- The authenticated create_status_update RPC now accepts the public audience, while the database trigger rejects it unless the owner opted in. Existing contacts/selected/only-me behavior and server-timed expiry remain unchanged.
+- Public media signing additionally validates the canonical owner/status object-key format and allowed image/video extensions before generating a short-lived signed URL.
