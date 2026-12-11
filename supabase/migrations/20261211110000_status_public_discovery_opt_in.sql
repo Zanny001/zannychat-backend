@@ -8,7 +8,7 @@ create table if not exists public.status_discovery_preferences (
 );
 alter table public.status_discovery_preferences enable row level security;
 revoke all on public.status_discovery_preferences from public, anon;
-grant select, insert, update, delete on public.status_discovery_preferences to authenticated;
+grant select, insert, update, delete on public.status_discovery_preferences to authenticated, service_role;
 
 drop policy if exists "Owners manage their Status discovery preference" on public.status_discovery_preferences;
 create policy "Owners manage their Status discovery preference"
