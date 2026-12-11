@@ -23,6 +23,8 @@ test('Status activity webhook revalidates the actor visibility before notifying 
   assert.match(route, /target\.owner_id === actorId/);
   assert.match(route, /Replied to your status/);
   assert.match(route, /Reacted to your status/);
+  assert.match(route, /title: 'Status activity'/);
+  assert.doesNotMatch(route, /from\('profiles'\)/);
   assert.doesNotMatch(route, /data: \{[^}]*replyBody/);
 });
 
