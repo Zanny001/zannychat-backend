@@ -30,6 +30,7 @@ test('Highlights are private, bounded and can only reference the same owner arch
   assert.match(migration, /char_length\(btrim\(title\)\) between 1 and 32/i);
   assert.match(migration, /cardinality\(v_ids\) > 20/i);
   assert.match(migration, /count\(\*\)[\s\S]*>= 20/i);
+  assert.match(migration, /for update[\s\S]*serialize per-owner Highlight creation/i);
   assert.match(migration, /a\.owner_id = p_owner_id[\s\S]*retention_expires_at > now\(\)/i);
   assert.match(migration, /comment on table private\.status_highlights[\s\S]*no public visibility/i);
 });
