@@ -104,6 +104,7 @@ jobs:
           yarn run test:status-circles
           yarn run test:status-scheduling
           yarn run test:status-video-migration
+          yarn run test:status-push
 
       - name: Run independent administrator authentication tests
         run: |
