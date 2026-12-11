@@ -66,66 +66,78 @@ async function cleanArchiveSourcePath(ownerId, archiveId, sourcePath) {
 router.post('/expired', async (req, res) => {
   if (!enabled(res)) return;
   const ownerId = req.user.id;
-  const { data: expired, error } = await supabaseAdmin.rpc('list_expired_statuses_for_archive', {
-    p_owner_id: ownerId,
-    p_limit: 100,
-  });
-  if (error) {
-    console.error('[status-archive] expired status lookup failed:', error.message);
-    return res.status(500).json({ error: 'Unable to load expired statuses for archiving' });
-  }
-
   let archived = 0;
   let failed = 0;
-  for (const status of expired || []) {
-    let archiveMediaPath = null;
-    let mediaUnavailable = false;
-    if (status.media_path) {
-      if (!isSafeOwnerStatusPath(status.media_path, ownerId, status.status_id)) {
-        failed += 1;
-        continue;
-      }
-      const extension = status.media_path.split('.').pop().toLowerCase();
-      const filename = status.media_path.split('/').pop();
-      const { data: blob, error: downloadError } = await supabaseAdmin.storage.from('status-media').download(status.media_path);
-      if (downloadError || !blob) {
-        console.warn('[status-archive] source media download failed:', downloadError?.message || 'empty file');
-        failed += 1;
-        continue;
-      }
-      archiveMediaPath = `${ownerId}/${status.status_id}/${filename}`;
-      const contentType = blob.type || MIME_BY_EXTENSION[extension];
-      const { error: uploadError } = await supabaseAdmin.storage.from('status-archive')
-        .upload(archiveMediaPath, blob, { contentType, upsert: true });
-      if (uploadError) {
-        console.warn('[status-archive] archive media upload failed:', uploadError.message);
-        failed += 1;
-        continue;
-      }
-    } else if (status.media_kind) {
-      mediaUnavailable = true;
-    }
+  let more = false;
 
-    const { data: archiveId, error: finalizeError } = await supabaseAdmin.rpc('finalize_status_archive', {
+  for (let batch = 0; batch < 10; batch += 1) {
+    const { data: expired, error } = await supabaseAdmin.rpc('list_expired_statuses_for_archive', {
       p_owner_id: ownerId,
-      p_status_id: status.status_id,
-      p_archive_media_path: archiveMediaPath,
-      p_media_unavailable: mediaUnavailable,
+      p_limit: 100,
     });
-    if (finalizeError || !archiveId) {
-      if (archiveMediaPath) await supabaseAdmin.storage.from('status-archive').remove([archiveMediaPath]);
-      console.error('[status-archive] archive finalization failed:', finalizeError?.message || 'missing archive ID');
-      failed += 1;
-      continue;
+    if (error) {
+      console.error('[status-archive] expired status lookup failed:', error.message);
+      return res.status(500).json({ error: 'Unable to load expired statuses for archiving', archived, failed: failed + 1 });
+    }
+    if (!expired?.length) break;
+
+    let batchFailed = 0;
+    for (const status of expired) {
+      let archiveMediaPath = null;
+      let mediaUnavailable = false;
+      if (status.media_path) {
+        if (!isSafeOwnerStatusPath(status.media_path, ownerId, status.status_id)) {
+          failed += 1;
+          batchFailed += 1;
+          continue;
+        }
+        const extension = status.media_path.split('.').pop().toLowerCase();
+        const filename = status.media_path.split('/').pop();
+        const { data: blob, error: downloadError } = await supabaseAdmin.storage.from('status-media').download(status.media_path);
+        if (downloadError || !blob) {
+          console.warn('[status-archive] source media download failed:', downloadError?.message || 'empty file');
+          failed += 1;
+          batchFailed += 1;
+          continue;
+        }
+        archiveMediaPath = `${ownerId}/${status.status_id}/${filename}`;
+        const contentType = blob.type || MIME_BY_EXTENSION[extension];
+        const { error: uploadError } = await supabaseAdmin.storage.from('status-archive')
+          .upload(archiveMediaPath, blob, { contentType, upsert: true });
+        if (uploadError) {
+          console.warn('[status-archive] archive media upload failed:', uploadError.message);
+          failed += 1;
+          batchFailed += 1;
+          continue;
+        }
+      } else if (status.media_kind) {
+        mediaUnavailable = true;
+      }
+
+      const { data: archiveId, error: finalizeError } = await supabaseAdmin.rpc('finalize_status_archive', {
+        p_owner_id: ownerId,
+        p_status_id: status.status_id,
+        p_archive_media_path: archiveMediaPath,
+        p_media_unavailable: mediaUnavailable,
+      });
+      if (finalizeError || !archiveId) {
+        if (archiveMediaPath) await supabaseAdmin.storage.from('status-archive').remove([archiveMediaPath]);
+        console.error('[status-archive] archive finalization failed:', finalizeError?.message || 'missing archive ID');
+        failed += 1;
+        batchFailed += 1;
+        continue;
+      }
+
+      if (status.media_path) await cleanArchiveSourcePath(ownerId, archiveId, status.media_path);
+      archived += 1;
     }
 
-    if (status.media_path) {
-      await cleanArchiveSourcePath(ownerId, archiveId, status.media_path);
-    }
-    archived += 1;
+    if (batchFailed > 0) break;
+    if (expired.length < 100) break;
+    if (batch === 9) more = true;
   }
 
-  return res.json({ archived, failed });
+  return res.json({ archived, failed: failed + (more ? 1 : 0), more });
 });
 
 router.get('/', async (req, res) => {
@@ -167,14 +179,13 @@ router.delete('/:archiveId', async (req, res) => {
   const paths = [];
   if (data[0].media_path) paths.push(data[0].media_path);
   if (data[0].source_media_path) paths.push(data[0].source_media_path);
-  if (paths.length) {
-    const archivePaths = paths.filter((path) => path.startsWith(`${ownerId}/`) && path.includes('/'));
-    const { error: archiveError } = await supabaseAdmin.storage.from('status-archive').remove(archivePaths.filter((path) => path !== data[0].source_media_path));
+  if (data[0].source_media_path) {
+    const { error: sourceError } = await supabaseAdmin.storage.from('status-media').remove([data[0].source_media_path]);
+    if (sourceError) return res.status(500).json({ error: 'Source media cleanup is pending; item retained for retry' });
+  }
+  if (data[0].media_path) {
+    const { error: archiveError } = await supabaseAdmin.storage.from('status-archive').remove([data[0].media_path]);
     if (archiveError) return res.status(500).json({ error: 'Archive media could not be removed; item retained for retry' });
-    if (data[0].source_media_path) {
-      const { error: sourceError } = await supabaseAdmin.storage.from('status-media').remove([data[0].source_media_path]);
-      if (sourceError) return res.status(500).json({ error: 'Source media cleanup is pending; item retained for retry' });
-    }
   }
   const { data: deleted, error: deleteError } = await supabaseAdmin.rpc('delete_status_archive', {
     p_owner_id: ownerId,
