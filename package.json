@@ -15,6 +15,7 @@
     "test:route-error-disclosure": "node --test tests/routeErrorDisclosure.test.cjs",
     "test:removed-wallet-feature": "node --test tests/removedWalletFeature.test.cjs",
     "test:status-updates-migration": "node --test tests/statusUpdatesMigration.test.cjs",
+    "test:status-reports": "node --test tests/statusReportsMigration.test.cjs",
     "test:polls-migration": "node --test tests/pollsMigration.test.cjs",
     "test:events-migration": "node --test tests/eventsMigration.test.cjs",
     "test:group-admin-migration": "node --test tests/groupAdministrationMigration.test.cjs",
