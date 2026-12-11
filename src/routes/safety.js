@@ -1,5 +1,4 @@
 const express = require('express');
-const { createClient } = require('@supabase/supabase-js');
 const { requireAuth } = require('../middleware/requireAuth');
 const { safetyLimiter } = require('../middleware/rateLimit');
 const { supabaseAdmin } = require('../config/supabaseAdmin');
@@ -125,36 +124,24 @@ router.post('/report', async (req, res) => {
 
   let resolvedReportedUserId = reportedUserId || null;
   if (statusId) {
-    // Resolve the status through the caller's verified JWT and normal RLS.
-    // This prevents a service-role lookup from turning a private/expired
-    // status ID into a reportable target for an ineligible viewer.
-    const authHeader = req.headers.authorization || '';
-    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
-    const supabaseUrl = process.env.SUPABASE_URL;
-    const anonKey = process.env.SUPABASE_ANON_KEY;
-    if (!token || !supabaseUrl || !anonKey) {
-      return res.status(503).json({ error: 'Status reporting is temporarily unavailable' });
-    }
-
-    const userClient = createClient(supabaseUrl, anonKey, {
-      global: { headers: { Authorization: `Bearer ${token}` } },
-      auth: { persistSession: false, autoRefreshToken: false },
+    // requireAuth has already verified the bearer token and derived req.user.id.
+    // This server-only RPC applies the canonical can_view_status rule for that
+    // verified identity before the service-role report insert.
+    const { data: visibleTargets, error: statusError } = await supabaseAdmin.rpc('get_status_report_target', {
+      p_status_id: statusId,
+      p_viewer_id: req.user.id,
     });
-    const { data: status, error: statusError } = await userClient
-      .from('status_updates')
-      .select('id, user_id')
-      .eq('id', statusId)
-      .maybeSingle();
 
     if (statusError) {
       console.error('[safety] status report visibility check failed:', statusError.message);
       return res.status(500).json({ error: 'Unable to complete safety request' });
     }
-    if (!status) return res.status(404).json({ error: 'Status not found or no longer available' });
-    if (resolvedReportedUserId && resolvedReportedUserId !== status.user_id) {
+    const status = Array.isArray(visibleTargets) ? visibleTargets[0] : null;
+    if (!status?.owner_id) return res.status(404).json({ error: 'Status not found or no longer available' });
+    if (resolvedReportedUserId && resolvedReportedUserId !== status.owner_id) {
       return res.status(400).json({ error: 'reportedUserId does not match the status owner' });
     }
-    resolvedReportedUserId = status.user_id;
+    resolvedReportedUserId = status.owner_id;
   }
 
   if (resolvedReportedUserId === req.user.id) return res.status(400).json({ error: 'You cannot report yourself' });
