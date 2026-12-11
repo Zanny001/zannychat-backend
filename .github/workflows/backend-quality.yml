@@ -101,6 +101,7 @@ jobs:
           yarn run test:history-deletion
           yarn run test:status-media-migration
           yarn run test:status-reports
+          yarn run test:status-circles
           yarn run test:status-video-migration
 
       - name: Run independent administrator authentication tests
