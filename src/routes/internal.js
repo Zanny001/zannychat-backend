@@ -177,12 +177,10 @@ router.post('/status-activity', requireInternalSecret, async (req, res) => {
     const target = Array.isArray(targets) ? targets[0] : null;
     if (!target?.owner_id || target.owner_id === actorId) return res.json({ sent: 0, skipped: true });
 
-    const { data: actor } = await supabaseAdmin.from('profiles').select('name').eq('id', actorId).maybeSingle();
-    const actorName = String(actor?.name || 'Someone').trim().slice(0, 80) || 'Someone';
     const isReply = activityType === 'status_reply';
     const result = await sendPushToUser(target.owner_id, {
-      title: actorName,
-      body: isReply ? 'Replied to your status' : 'Reacted to your status',
+      title: 'Status activity',
+      body: isReply ? 'Someone replied to your status' : 'Someone reacted to your status',
       data: { type: activityType, statusId },
     });
     return res.json({ sent: result.sent || 0, failed: result.failed || 0, muted: Boolean(result.muted) });
