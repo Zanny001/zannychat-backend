@@ -98,7 +98,7 @@ begin
   if cardinality(v_ids) > 100 then
     raise exception 'A status audience circle can contain at most 100 members' using errcode = '22023';
   end if;
-  if cardinality(v_ids) <> (select count(distinct x) from unnest(v_ids) as x) then
+  if cardinality(v_ids) <> (select count(distinct member_id) from unnest(v_ids) as members(member_id)) then
     raise exception 'Circle members must be unique' using errcode = '22023';
   end if;
   if exists (
