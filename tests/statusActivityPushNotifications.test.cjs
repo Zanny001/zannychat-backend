@@ -9,29 +9,29 @@ const statusRoute = route.slice(route.indexOf("router.post('/status-activity'"))
 const push = fs.readFileSync(path.join(__dirname, '../src/config/pushClient.js'), 'utf8');
 
 test('Status activity push migration adds independent per-device reply and reaction preferences', () => {
-  assert.match(migration, /status_replies_enabled boolean not null default true/);
-  assert.match(migration, /status_reactions_enabled boolean not null default true/);
-  assert.match(migration, /after insert on public\\.status_replies/);
-  assert.match(migration, /after insert on public\\.status_reactions/);
-  assert.match(migration, /app\\.backend_url/);
-  assert.match(migration, /app\\.webhook_secret/);
-  assert.match(migration, /revoke all on function public\\.notify_status_activity\\(\\) from public, anon, authenticated/);
+  assert.ok(migration.includes('status_replies_enabled boolean not null default true'));
+  assert.ok(migration.includes('status_reactions_enabled boolean not null default true'));
+  assert.ok(migration.includes('after insert on public.status_replies'));
+  assert.ok(migration.includes('after insert on public.status_reactions'));
+  assert.ok(migration.includes('app.backend_url'));
+  assert.ok(migration.includes('app.webhook_secret'));
+  assert.ok(migration.includes('revoke all on function public.notify_status_activity() from public, anon, authenticated'));
 });
 
 test('Status activity webhook revalidates the actor visibility before notifying the owner', () => {
-  assert.match(statusRoute, /router\\.post\\('\\/status-activity', requireInternalSecret/);
-  assert.match(statusRoute, /get_status_report_target/);
-  assert.match(statusRoute, /target\\.owner_id === actorId/);
-  assert.match(statusRoute, /Someone replied to your status/);
-  assert.match(statusRoute, /Someone reacted to your status/);
-  assert.match(statusRoute, /title: 'Status activity'/);
-  assert.doesNotMatch(statusRoute, /from\\('profiles'\\)/);
-  assert.doesNotMatch(statusRoute, /data: \\{[^}]*replyBody/);
+  assert.ok(statusRoute.includes("router.post('/status-activity', requireInternalSecret"));
+  assert.ok(statusRoute.includes('get_status_report_target'));
+  assert.ok(statusRoute.includes('target.owner_id === actorId'));
+  assert.ok(statusRoute.includes('Someone replied to your status'));
+  assert.ok(statusRoute.includes('Someone reacted to your status'));
+  assert.ok(statusRoute.includes("title: 'Status activity'"));
+  assert.ok(!statusRoute.includes("from('profiles')"));
+  assert.ok(!statusRoute.includes('replyBody'));
 });
 
 test('Status push payload contains identifiers only and honors independent preference columns', () => {
-  assert.match(statusRoute, /data: \\{ type: activityType, statusId \\}/);
-  assert.match(push, /status_replies_enabled/);
-  assert.match(push, /status_reactions_enabled/);
-  assert.match(push, /status-silent/);
+  assert.ok(statusRoute.includes('data: { type: activityType, statusId }'));
+  assert.ok(push.includes('status_replies_enabled'));
+  assert.ok(push.includes('status_reactions_enabled'));
+  assert.ok(push.includes('status-silent'));
 });
