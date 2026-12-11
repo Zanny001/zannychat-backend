@@ -80,10 +80,11 @@ router.get('/feed', async (req, res) => {
   if (typeof req.query.before === 'string' && req.query.before.length <= 100) {
     const [createdAtValue, idValue] = req.query.before.split('|');
     const before = new Date(createdAtValue);
-    if (Number.isNaN(before.getTime()) || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idValue || '')) {
+    const validTimestamp = /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?(?:Z|[+-]\\d{2}:\\d{2})$/.test(createdAtValue || '');
+    if (!validTimestamp || Number.isNaN(before.getTime()) || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idValue || '')) {
       return res.status(400).json({ error: 'Invalid feed cursor' });
     }
-    query = query.or(`created_at.lt.${before.toISOString()},and(created_at.eq.${before.toISOString()},id.lt.${idValue})`);
+    query = query.or(`created_at.lt.${createdAtValue},and(created_at.eq.${createdAtValue},id.lt.${idValue})`);
   }
 
   const { data: rows, error } = await query;
