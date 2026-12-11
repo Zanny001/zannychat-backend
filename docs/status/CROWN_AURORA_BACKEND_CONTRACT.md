@@ -141,3 +141,12 @@ The backend now extends the existing safety report contract to accept an optiona
 - The first backend CI run for `ca526e3` passed before the resolver and staff-context hardening were added. The latest commits still require a fresh backend-quality run.
 - None of these migrations has been applied to production. Schema rollout must precede deploying the route or enabling the client action in production.
 - Moderation remains a review queue workflow, not an automated enforcement pipeline. The API returns `received` and does not claim a report was actioned.
+
+
+## Runtime checkpoint — custom Status audience circles (2026-12-11)
+
+- `20261211102000_status_audience_circles.sql` adds owner-private `status_audience_circles` and `status_audience_circle_members` tables with RLS, case-insensitive per-owner names, and cascading ownership.
+- Circle membership writes are deliberately restricted to the authenticated `replace_status_audience_circle_members` RPC. Direct authenticated INSERT/UPDATE privileges are revoked. The RPC enforces owner identity, maximum 100 members, unique member IDs, shared conversation eligibility, no self-membership, and bidirectional block checks.
+- Circle membership is not a visibility grant. The frontend expands selected circle members into the existing `status_audience_recipients` snapshot at publish time. Existing `can_view_status` remains the final authorization gate, so expiry, blocks, exclusions and recipient rules remain effective.
+- `tests/statusAudienceCirclesMigration.test.cjs` is wired into `npm run test:status-circles` and backend quality CI.
+- The migration has not been applied to production. It must be reviewed and applied after the Status report migrations through the approved migration workflow before circle UI is enabled in production.
