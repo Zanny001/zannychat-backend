@@ -13,7 +13,7 @@ concurrency:
 jobs:
   preview:
     if: github.ref == 'refs/heads/main'
-    name: Preview exactly the five approved Status migrations (no changes)
+    name: Preview exactly the six approved Status migrations (no changes)
     runs-on: ubuntu-latest
     environment: production
     env:
