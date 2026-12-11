@@ -44,3 +44,13 @@ test('scheduled Status creation validates time, media extension, recipient eligi
   assert.match(migration, /'jpg','png','webp','gif','heic','heif'/i);
   assert.match(migration, /'mp4','mov'/i);
 });
+
+test('clients cannot create, read early, mutate or directly delete scheduled rows', () => {
+  assert.match(migration, /Authorized viewers can read active statuses[\s\S]*scheduled_at is null or scheduled_at <= now\(\)/i);
+  assert.match(migration, /Users can publish own statuses[\s\S]*scheduled_at is null/i);
+  assert.match(migration, /Users can update own media status path[\s\S]*scheduled_at is null/i);
+  assert.match(migration, /Users can delete own statuses[\s\S]*scheduled_at is null/i);
+  assert.match(migration, /Owners can read expired own statuses for cleanup[\s\S]*expires_at <= now\(\)/i);
+  assert.match(migration, /set audience = 'only_me', scheduled_at = null, expires_at = now\(\)/i);
+  assert.match(migration, /set audience = item\.target_audience, scheduled_at = null/i);
+});
