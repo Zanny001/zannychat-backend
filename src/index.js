@@ -23,6 +23,7 @@ const { startLivePayoutReconciliationWorker } = require('./jobs/livePayoutReconc
 const { startLivePkBattleSettlementWorker } = require('./jobs/livePkBattleSettlementWorker');
 const linkPreviewRouter = require('./routes/linkPreview');
 const safetyRouter = require('./routes/safety');
+const statusSchedulingRouter = require('./routes/statusScheduling');
 const supportRouter = require('./routes/support');
 const accountRouter = require('./routes/account');
 const channelsRouter = require('./routes/channels');
@@ -180,6 +181,30 @@ function startAccountStorageCleanupWorker() {
   return timer;
 }
 
+function startScheduledStatusWorker() {
+  const { supabaseAdmin } = require('./config/supabaseAdmin');
+  if (!supabaseAdmin) return null;
+  const { runScheduledStatusDelivery } = require('./jobs/scheduledStatuses');
+  let running = false;
+  const tick = async () => {
+    if (running) return;
+    running = true;
+    try {
+      const summary = await runScheduledStatusDelivery({ admin: supabaseAdmin, limit: 50 });
+      if (summary.published) console.info('[status-scheduling] published due statuses', summary);
+    } catch (error) {
+      console.error('[status-scheduling] worker failed:', error.message || error);
+    } finally {
+      running = false;
+    }
+  };
+  const timer = setInterval(tick, 30_000);
+  timer.unref?.();
+  const warmup = setTimeout(tick, 10_000);
+  warmup.unref?.();
+  return timer;
+}
+
 function startCallInvitationWorker() {
   const { supabaseAdmin } = require('./config/supabaseAdmin');
   if (!supabaseAdmin) return null;
@@ -277,6 +302,7 @@ app.use('/conversations', conversationsRouter);
 app.use('/ai', aiRouter);
 app.use('/link-preview', linkPreviewRouter);
 app.use('/safety', safetyRouter);
+app.use('/status/scheduled', statusSchedulingRouter);
 app.use('/support', supportRouter);
 app.use('/account', accountRouter);
 app.use('/channels', channelsRouter);
@@ -329,6 +355,7 @@ if (require.main === module) {
   app.listen(PORT, () => {
     console.log(`ZannyChat backend listening on port ${PORT}`);
     startCallInvitationWorker();
+    if (String(process.env.STATUS_SCHEDULING_ENABLED || '').trim().toLowerCase() === 'true') startScheduledStatusWorker();
     startCallEndNotificationWorker();
     startGroupCallMediaCleanupWorker();
     startMediaParticipantHeartbeatCleanupWorker();
