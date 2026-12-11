@@ -1,4 +1,5 @@
 const express = require('express');
+const { createClient } = require('@supabase/supabase-js');
 const { requireAuth } = require('../middleware/requireAuth');
 const { safetyLimiter } = require('../middleware/rateLimit');
 const { supabaseAdmin } = require('../config/supabaseAdmin');
@@ -102,7 +103,7 @@ router.get('/blocked', async (req, res) => {
   });
 });
 
-// POST /safety/report { "reportedUserId": "<uuid>", "messageId"?: "<uuid>", "reason"?: "..." }
+// POST /safety/report { "reportedUserId"?: "<uuid>", "messageId"?: "<uuid>", "statusId"?: "<uuid>", "reason"?: "..." }
 // Stored for review — there is no automated moderation pipeline behind
 // this yet (that's a real roadmap item, not a stub this endpoint
 // pretends to call), so the response is honest about "received", not
@@ -110,20 +111,60 @@ router.get('/blocked', async (req, res) => {
 router.post('/report', async (req, res) => {
   if (!requireConfigured(res)) return;
 
-  const { reportedUserId, messageId, reason } = req.body || {};
-  if (!reportedUserId) return res.status(400).json({ error: 'reportedUserId is required' });
-  if (!isUuid(reportedUserId)) return res.status(400).json({ error: 'reportedUserId must be a valid UUID' });
+  const { reportedUserId, messageId, statusId, reason } = req.body || {};
+  if (!reportedUserId && !statusId) {
+    return res.status(400).json({ error: 'reportedUserId or statusId is required' });
+  }
+  if (reportedUserId && !isUuid(reportedUserId)) return res.status(400).json({ error: 'reportedUserId must be a valid UUID' });
   if (messageId != null && !isUuid(messageId)) return res.status(400).json({ error: 'messageId must be a valid UUID' });
-  if (reportedUserId === req.user.id) return res.status(400).json({ error: 'You cannot report yourself' });
-  if (reason && typeof reason === 'string' && reason.length > 1000) {
+  if (statusId != null && !isUuid(statusId)) return res.status(400).json({ error: 'statusId must be a valid UUID' });
+  if (reason != null && typeof reason !== 'string') return res.status(400).json({ error: 'reason must be text' });
+  if (typeof reason === 'string' && reason.length > 1000) {
     return res.status(400).json({ error: 'reason is limited to 1000 characters' });
   }
 
+  let resolvedReportedUserId = reportedUserId || null;
+  if (statusId) {
+    // Resolve the status through the caller's verified JWT and normal RLS.
+    // This prevents a service-role lookup from turning a private/expired
+    // status ID into a reportable target for an ineligible viewer.
+    const authHeader = req.headers.authorization || '';
+    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
+    const supabaseUrl = process.env.SUPABASE_URL;
+    const anonKey = process.env.SUPABASE_ANON_KEY;
+    if (!token || !supabaseUrl || !anonKey) {
+      return res.status(503).json({ error: 'Status reporting is temporarily unavailable' });
+    }
+
+    const userClient = createClient(supabaseUrl, anonKey, {
+      global: { headers: { Authorization: `Bearer ${token}` } },
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const { data: status, error: statusError } = await userClient
+      .from('status_updates')
+      .select('id, user_id')
+      .eq('id', statusId)
+      .maybeSingle();
+
+    if (statusError) {
+      console.error('[safety] status report visibility check failed:', statusError.message);
+      return res.status(500).json({ error: 'Unable to complete safety request' });
+    }
+    if (!status) return res.status(404).json({ error: 'Status not found or no longer available' });
+    if (resolvedReportedUserId && resolvedReportedUserId !== status.user_id) {
+      return res.status(400).json({ error: 'reportedUserId does not match the status owner' });
+    }
+    resolvedReportedUserId = status.user_id;
+  }
+
+  if (resolvedReportedUserId === req.user.id) return res.status(400).json({ error: 'You cannot report yourself' });
+
   const { error } = await supabaseAdmin.from('reports').insert({
     reporter_id: req.user.id,
-    reported_user_id: reportedUserId,
+    reported_user_id: resolvedReportedUserId,
     message_id: messageId || null,
-    reason: typeof reason === 'string' ? reason : '',
+    status_id: statusId || null,
+    reason: typeof reason === 'string' ? reason.trim() : '',
   });
 
   if (error) {
