@@ -9,6 +9,7 @@ const index = fs.readFileSync(path.join(__dirname, '../src/index.js'), 'utf8');
 
 test('Public Status discovery is disabled by default and requires explicit owner opt-in', () => {
   assert.ok(migration.includes('discoverable boolean not null default false'));
+  assert.ok(migration.includes('to authenticated, service_role'));
   assert.ok(migration.includes("new.audience = 'public'"));
   assert.ok(migration.includes('Enable public Status discovery before publishing publicly'));
   assert.ok(migration.includes("s.audience = 'public'"));
