@@ -200,10 +200,10 @@ begin
      or p_scheduled_for > now() + interval '30 days' then
     raise exception 'Scheduled time must be between 5 minutes and 30 days from now' using errcode = '22023';
   end if;
-  if p_expiry_hours not in (6,12,24,48) then
+  if p_expiry_hours is null or p_expiry_hours not in (6,12,24,48) then
     raise exception 'Expiry must be 6, 12, 24 or 48 hours' using errcode = '22023';
   end if;
-  if p_target_audience not in ('contacts','selected_contacts','only_me') then
+  if p_target_audience is null or p_target_audience not in ('contacts','selected_contacts','only_me') then
     raise exception 'Invalid Status audience' using errcode = '22023';
   end if;
   if p_media_kind is not null and p_media_kind not in ('image','video') then
