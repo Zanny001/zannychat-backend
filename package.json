@@ -17,6 +17,7 @@
     "test:status-updates-migration": "node --test tests/statusUpdatesMigration.test.cjs",
     "test:status-reports": "node --test tests/statusReportsMigration.test.cjs tests/statusReportVisibilityRpcMigration.test.cjs tests/adminStatusReportContextMigration.test.cjs",
     "test:status-circles": "node --test tests/statusAudienceCirclesMigration.test.cjs",
+    "test:status-scheduling": "node --test tests/scheduledStatusesMigration.test.cjs tests/scheduledStatusesRoute.test.cjs tests/scheduledStatusesWorker.test.cjs",
     "test:polls-migration": "node --test tests/pollsMigration.test.cjs",
     "test:events-migration": "node --test tests/eventsMigration.test.cjs",
     "test:group-admin-migration": "node --test tests/groupAdministrationMigration.test.cjs",
