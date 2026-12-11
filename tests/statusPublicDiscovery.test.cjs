@@ -13,6 +13,8 @@ test('Public Status discovery is disabled by default and requires explicit owner
   assert.ok(migration.includes('Enable public Status discovery before publishing publicly'));
   assert.ok(migration.includes("s.audience = 'public'"));
   assert.ok(migration.includes('d.discoverable = true'));
+  assert.ok(migration.includes("not in ('contacts', 'selected_contacts', 'only_me', 'public')"));
+  assert.ok(migration.includes('grant execute on function public.create_status_update(text, text, text, integer) to authenticated'));
 });
 
 test('Canonical Status visibility retains expiry, scheduled time, block and exclusion checks for public audience', () => {
