@@ -128,3 +128,15 @@ No dedicated Status tables were found for archive, Highlights, custom circles, s
 ### Migration/API design constraints
 - Supabase's 2026-10-30 Data API change means new public-schema tables must not be assumed automatically exposed. Every new table must be intentionally exposed only if required, with explicit grants and RLS; private/internal tables should remain outside exposed schemas where appropriate.
 - No live schema or data was modified during this audit.
+
+
+## Runtime checkpoint — Status abuse reporting target (2026-12-11)
+
+The backend now extends the existing safety report contract to accept an optional `statusId` target:
+- `src/routes/safety.js` resolves the target status through a Supabase client carrying the authenticated viewer's verified bearer token. The normal Status RLS policy therefore decides whether the status is visible and active before the service-role client writes the report.
+- The reported account ID is derived from the visible status row, not trusted from the caller. A caller-supplied owner ID must match. Private, blocked, excluded, selected-audience-ineligible or expired statuses resolve as unavailable.
+- The existing write-only reports table receives a nullable `status_id` foreign key; the additive migration is `20261211100000_status_report_target.sql`. Existing user/message reports and RLS policies are preserved.
+- `tests/statusReportsMigration.test.cjs` checks the route's authenticated visibility lookup and the additive schema contract. `npm run test:status-reports` is the focused test command.
+- Backend CI for commit `ca526e3f2eadaa0c0b4c08b78bf91700eb1ed50d` completed successfully for both backend-quality and advanced-calling backend checks.
+- The migration has **not** been applied to production. Deploying the route before the migration would cause inserts to fail; schema rollout must precede enabling the client action in production.
+- Moderation remains a review queue workflow, not an automated enforcement pipeline. The API returns `received` and does not claim a report was actioned.
