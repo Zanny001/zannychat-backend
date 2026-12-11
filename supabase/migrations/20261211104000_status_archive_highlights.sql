@@ -189,6 +189,19 @@ as $function$
   limit 200;
 $function$;
 
+create or replace function public.list_expired_status_archives_for_cleanup(p_limit integer default 100)
+returns table (owner_id uuid, archive_id uuid, media_path text, source_media_path text)
+language sql
+security definer
+set search_path = ''
+as $function$
+  select a.owner_id, a.id, a.media_path, a.source_media_path
+  from private.status_archives a
+  where a.retention_expires_at <= now()
+  order by a.retention_expires_at asc
+  limit least(greatest(coalesce(p_limit, 100), 1), 500);
+$function$;
+
 create or replace function public.get_status_archive_media_paths(p_owner_id uuid, p_archive_id uuid)
 returns table (media_path text, source_media_path text)
 language sql
@@ -317,6 +330,7 @@ revoke all on function public.finalize_status_archive(uuid,uuid,text,boolean) fr
 revoke all on function public.mark_status_archive_source_cleaned(uuid,uuid) from public, anon, authenticated;
 revoke all on function public.list_status_archives(uuid) from public, anon, authenticated;
 revoke all on function public.get_status_archive_media_paths(uuid,uuid) from public, anon, authenticated;
+revoke all on function public.list_expired_status_archives_for_cleanup(integer) from public, anon, authenticated;
 revoke all on function public.delete_status_archive(uuid,uuid) from public, anon, authenticated;
 revoke all on function public.create_status_highlight(uuid,text,uuid[]) from public, anon, authenticated;
 revoke all on function public.list_status_highlights(uuid) from public, anon, authenticated;
@@ -328,6 +342,7 @@ grant execute on function public.finalize_status_archive(uuid,uuid,text,boolean)
 grant execute on function public.mark_status_archive_source_cleaned(uuid,uuid) to service_role;
 grant execute on function public.list_status_archives(uuid) to service_role;
 grant execute on function public.get_status_archive_media_paths(uuid,uuid) to service_role;
+grant execute on function public.list_expired_status_archives_for_cleanup(integer) to service_role;
 grant execute on function public.delete_status_archive(uuid,uuid) to service_role;
 grant execute on function public.create_status_highlight(uuid,text,uuid[]) to service_role;
 grant execute on function public.list_status_highlights(uuid) to service_role;
