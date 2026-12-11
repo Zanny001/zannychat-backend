@@ -133,10 +133,11 @@ No dedicated Status tables were found for archive, Highlights, custom circles, s
 ## Runtime checkpoint — Status abuse reporting target (2026-12-11)
 
 The backend now extends the existing safety report contract to accept an optional `statusId` target:
-- `src/routes/safety.js` resolves the target status through a Supabase client carrying the authenticated viewer's verified bearer token. The normal Status RLS policy therefore decides whether the status is visible and active before the service-role client writes the report.
-- The reported account ID is derived from the visible status row, not trusted from the caller. A caller-supplied owner ID must match. Private, blocked, excluded, selected-audience-ineligible or expired statuses resolve as unavailable.
-- The existing write-only reports table receives a nullable `status_id` foreign key; the additive migration is `20261211100000_status_report_target.sql`. Existing user/message reports and RLS policies are preserved.
-- `tests/statusReportsMigration.test.cjs` checks the route's authenticated visibility lookup and the additive schema contract. `npm run test:status-reports` is the focused test command.
-- Backend CI for commit `ca526e3f2eadaa0c0b4c08b78bf91700eb1ed50d` completed successfully for both backend-quality and advanced-calling backend checks.
-- The migration has **not** been applied to production. Deploying the route before the migration would cause inserts to fail; schema rollout must precede enabling the client action in production.
+- `src/routes/safety.js` uses the backend-verified `req.user.id` with the service-role-only `get_status_report_target` RPC. That RPC temporarily sets transaction-local JWT subject claims and reuses the canonical `can_view_status` function, so the existing expiry, block, exclusion, contacts and selected-recipient rules remain the authorization source. No new Render anon-key environment variable is required.
+- The reported account ID is derived from the authorised status row, not trusted from the caller. A caller-supplied owner ID must match. Private, blocked, excluded, selected-audience-ineligible or expired statuses resolve as unavailable.
+- The existing write-only reports table receives a nullable `status_id` foreign key via `20261211100000_status_report_target.sql`; `20261211095000_status_report_visibility_rpc.sql` adds the restricted resolver first. Existing user/message reports and RLS policies are preserved.
+- `20261211101000_admin_status_report_context.sql` extends the service-role-only staff report projection with status ID, text, media kind, creation and expiry metadata. Existing case workflow and audit controls remain in place.
+- Focused tests are wired into backend quality through `npm run test:status-reports`: route/RPC contract, resolver grants and policy reuse, additive report schema, and staff intake context.
+- The first backend CI run for `ca526e3` passed before the resolver and staff-context hardening were added. The latest commits still require a fresh backend-quality run.
+- None of these migrations has been applied to production. Schema rollout must precede deploying the route or enabling the client action in production.
 - Moderation remains a review queue workflow, not an automated enforcement pipeline. The API returns `received` and does not claim a report was actioned.
