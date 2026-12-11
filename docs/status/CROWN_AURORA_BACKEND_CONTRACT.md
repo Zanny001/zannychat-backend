@@ -95,3 +95,36 @@ Proposed normalized entities: owner-scoped circles, circle memberships and membe
 ## Kickoff status
 
 This branch initially contains only this contract document. No schema, production data, secrets, feature flags or deployment settings have been changed. Implementation begins after Gate 0 identifies exact gaps and proves each proposed change is necessary.
+
+## Live production schema audit (read-only kickoff)
+
+Project inspected: ZannyChat Supabase project `vithpppgyjmazxvogvno`; status `ACTIVE_HEALTHY`; PostgreSQL 17.6.1.155.
+
+### Current Status tables confirmed in production
+- `status_updates`
+- `status_views`
+- `status_reactions`
+- `status_replies`
+- `status_audience_recipients`
+- `status_excluded_users`
+- `muted_status_users`
+
+All seven tables have RLS enabled. The live status media bucket `status-media` is private and permits image/jpeg, image/png, image/webp, image/gif, image/heic, image/heif, video/mp4 and video/quicktime; configured object limit is 50 MiB.
+
+No dedicated Status tables were found for archive, Highlights, custom circles, scheduled statuses, collaborations, public discovery, creator/business publishing, Status reports, or translation artifacts. These are genuine schema/worker/API gaps and must not be represented as already implemented.
+
+### Live policy/function observations
+- Active status reads use `can_view_status`; the live function checks the caller identity against `auth.uid()`, expiry, owner access, bidirectional blocks, exclusions and contact/selected-recipient eligibility.
+- Receipt inserts are caller-bound and require `can_view_status`; owner-only receipt reads are enforced by RLS.
+- Reactions and replies are tied to `can_view_status` and active status rows.
+- `get_own_status_view_counts` requires an authenticated caller, limits requests to 1–200 IDs and counts only statuses owned by that caller.
+- Both `can_view_status` and `get_own_status_view_counts` are SECURITY DEFINER with an empty search_path and explicit qualified references. Supabase Security Advisor flags authenticated execution generically; do not revoke EXECUTE blindly because the first function is used inside RLS policies. Any privilege redesign must include a complete RLS regression test.
+- The production expiry policy supports 6, 12, 24 and 48-hour lifetimes. The 24-hour database default is not a 24-hour maximum.
+
+### Security Advisor baseline
+- Status-specific advisor warnings: authenticated users can execute the two SECURITY DEFINER functions above. Their bodies were inspected and include caller/owner checks; retain this as an explicit review item rather than weakening RLS or breaking policies.
+- The overall project also reports unrelated RLS/no-policy and leaked-password-protection advisories. Do not conflate unrelated project-wide findings with the Status milestone; record only Status-relevant changes and re-run advisors after migrations.
+
+### Migration/API design constraints
+- Supabase's 2026-10-30 Data API change means new public-schema tables must not be assumed automatically exposed. Every new table must be intentionally exposed only if required, with explicit grants and RLS; private/internal tables should remain outside exposed schemas where appropriate.
+- No live schema or data was modified during this audit.
