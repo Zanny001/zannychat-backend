@@ -213,3 +213,14 @@ This section supersedes the earlier kickoff note that described the branch as do
 - Focused frontend and backend contract tests have been added and wired into quality workflows.
 - The guarded production migration set now contains seven pending Status migrations, including 20261211105000. Preview/apply workflows and exact-set tests have been updated; they remain main-only and apply still requires explicit confirmation.
 - This webhook path uses the existing pg_net fire-and-forget dispatch pattern. Expo ticket/receipt tracking records provider acceptance and later receipt outcomes; it is not a guarantee of handset delivery. Device-level delivery verification remains required.
+
+
+## Explicit public Status discovery — 2026-12-11
+
+- Added owner-scoped status_discovery_preferences with discoverable=false by default and RLS restricted to the owning account.
+- Added the public audience value, canonical can_view_status extension, and a database trigger that rejects a public Status unless the owner has explicitly opted in.
+- The canonical visibility function still enforces expiry, scheduled-time gating, mutual blocks and owner exclusions before granting public visibility. Disabling opt-in immediately hides existing public posts from other viewers without deleting them.
+- Added authenticated GET/PUT settings and a rate-limited public feed endpoint. Feed candidates are rechecked through the service-role get_status_report_target RPC before any private-bucket media URL is signed.
+- Public feed creator identity is privacy-aware: profile name and avatar are returned only where the profile/photo visibility settings permit them; otherwise a generic creator label is used.
+- Added backend contract tests and updated the guarded production migration workflow to an exact set of eight pending Status migrations through 20261211110000. Production preview/apply remains main-only; no migration has been applied.
+- Existing public Channels already have channel owner/moderator roles, subscriptions and post moderation/reporting surfaces; a dedicated Status-to-community publishing workflow and community discovery ranking still require implementation and E2E verification.
