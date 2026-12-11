@@ -176,9 +176,6 @@ router.delete('/:archiveId', async (req, res) => {
     p_archive_id: archiveId,
   });
   if (error || !Array.isArray(data) || !data.length) return res.status(404).json({ error: 'Archive item not found' });
-  const paths = [];
-  if (data[0].media_path) paths.push(data[0].media_path);
-  if (data[0].source_media_path) paths.push(data[0].source_media_path);
   if (data[0].source_media_path) {
     const { error: sourceError } = await supabaseAdmin.storage.from('status-media').remove([data[0].source_media_path]);
     if (sourceError) return res.status(500).json({ error: 'Source media cleanup is pending; item retained for retry' });
