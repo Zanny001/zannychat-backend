@@ -23,6 +23,7 @@ test('expired Status rows are archived only for their owner and only after expir
   assert.match(migration, /storage\.objects o[\s\S]*o\.bucket_id = 'status-archive'/i);
   assert.match(migration, /delete from public\.status_updates s[\s\S]*s\.user_id = p_owner_id/i);
   assert.match(migration, /retention_expires_at timestamptz not null default \(now\(\) \+ interval '365 days'\)/i);
+  assert.match(migration, /list_expired_status_archives_for_cleanup/i);
 });
 
 test('Highlights are private, bounded and can only reference the same owner archive', () => {
