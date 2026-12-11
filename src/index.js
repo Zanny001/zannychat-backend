@@ -182,6 +182,30 @@ function startAccountStorageCleanupWorker() {
   return timer;
 }
 
+function startStatusArchiveRetentionWorker() {
+  const { supabaseAdmin } = require('./config/supabaseAdmin');
+  if (!supabaseAdmin) return null;
+  const { runStatusArchiveRetentionCleanup } = require('./jobs/statusArchiveRetention');
+  let running = false;
+  const tick = async () => {
+    if (running) return;
+    running = true;
+    try {
+      const summary = await runStatusArchiveRetentionCleanup({ admin: supabaseAdmin, limit: 100 });
+      if (summary.cleaned || summary.failed) console.info('[status-archive] retention cleanup', summary);
+    } catch (error) {
+      console.error('[status-archive] retention worker failed:', error.message || error);
+    } finally {
+      running = false;
+    }
+  };
+  const timer = setInterval(tick, 6 * 60 * 60 * 1000);
+  timer.unref?.();
+  const warmup = setTimeout(tick, 60_000);
+  warmup.unref?.();
+  return timer;
+}
+
 function startScheduledStatusWorker() {
   const { supabaseAdmin } = require('./config/supabaseAdmin');
   if (!supabaseAdmin) return null;
@@ -358,6 +382,7 @@ if (require.main === module) {
     console.log(`ZannyChat backend listening on port ${PORT}`);
     startCallInvitationWorker();
     if (String(process.env.STATUS_SCHEDULING_ENABLED || '').trim().toLowerCase() === 'true') startScheduledStatusWorker();
+    if (String(process.env.STATUS_ARCHIVE_ENABLED || '').trim().toLowerCase() === 'true') startStatusArchiveRetentionWorker();
     startCallEndNotificationWorker();
     startGroupCallMediaCleanupWorker();
     startMediaParticipantHeartbeatCleanupWorker();
