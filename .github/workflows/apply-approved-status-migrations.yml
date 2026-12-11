@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm_production_apply:
-        description: "Confirm applying exactly the seven reviewed Status migrations to production"
+        description: "Confirm applying exactly the eight reviewed Status migrations to production"
         required: true
         type: boolean
         default: false
@@ -19,7 +19,7 @@ concurrency:
 jobs:
   apply:
     if: inputs.confirm_production_apply == true && github.ref == 'refs/heads/main'
-    name: Apply exactly seven approved Status migrations
+    name: Apply exactly eight approved Status migrations
     runs-on: ubuntu-latest
     environment: production
     env:
@@ -77,7 +77,7 @@ jobs:
             gsub(/[\x60[:space:]]/, "", remote_version)
             if (local_version != "" && remote_version == "") print local_version
           }' | sort)"
-          EXPECTED="$(printf '%s\n' 20261211095000 20261211100000 20261211101000 20261211102000 20261211103000 20261211104000 20261211105000 | sort)"
+          EXPECTED="$(printf '%s\n' 20261211095000 20261211100000 20261211101000 20261211102000 20261211103000 20261211104000 20261211105000 20261211110000 | sort)"
           if [ "$PENDING" != "$EXPECTED" ]; then
             echo "::error::Production pending migration set changed; refusing apply."
             printf 'Expected:\n%s\nActual:\n%s\n' "$EXPECTED" "$PENDING"
@@ -92,7 +92,7 @@ jobs:
           cd "$WORKDIR"
           supabase db push --dry-run --linked
 
-      - name: Apply exactly the seven approved Status migrations
+      - name: Apply exactly the eight approved Status migrations
         env:
           WORKDIR: ${{ steps.workspace.outputs.workdir }}
         run: |
