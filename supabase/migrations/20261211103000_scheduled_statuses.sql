@@ -9,6 +9,73 @@ create index if not exists status_updates_scheduled_at_idx
   on public.status_updates (scheduled_at)
   where scheduled_at is not null;
 
+-- Scheduled rows are service-managed. Clients cannot create, edit or delete
+-- a future scheduled row, and even its owner cannot read it before delivery.
+drop policy if exists "Authorized viewers can read active statuses" on public.status_updates;
+create policy "Authorized viewers can read active statuses"
+  on public.status_updates
+  for select to authenticated
+  using (
+    expires_at > now()
+    and (scheduled_at is null or scheduled_at <= now())
+    and (
+      user_id = (select auth.uid())
+      or public.can_view_status(id, (select auth.uid()))
+    )
+  );
+
+drop policy if exists "Users can publish own statuses" on public.status_updates;
+create policy "Users can publish own statuses"
+  on public.status_updates
+  for insert to authenticated
+  with check (
+    user_id = (select auth.uid())
+    and scheduled_at is null
+    and expires_at > now()
+    and expires_at <= (created_at + interval '48 hours')
+    and (
+      (media_kind is null and media_path is null and text is not null
+        and char_length(btrim(text)) between 1 and 700)
+      or (media_kind = 'image' and media_path = 'pending'
+        and char_length(btrim(coalesce(text, ''))) <= 700)
+      or (media_kind = 'video' and media_path = 'pending'
+        and char_length(btrim(coalesce(text, ''))) <= 700)
+    )
+  );
+
+drop policy if exists "Users can update own media status path" on public.status_updates;
+create policy "Users can update own media status path"
+  on public.status_updates
+  for update to authenticated
+  using (user_id = (select auth.uid()) and scheduled_at is null)
+  with check (
+    user_id = (select auth.uid())
+    and scheduled_at is null
+    and expires_at > now()
+    and expires_at <= (created_at + interval '48 hours')
+    and (
+      (media_kind = 'image'
+        and media_path = (((user_id::text || '/'::text) || id::text) || '/photo.'::text || split_part(media_path, '.'::text, 2))
+        and split_part(media_path, '.'::text, 2) = any (array['jpg','png','webp']))
+      or (media_kind = 'video'
+        and media_path = (((user_id::text || '/'::text) || id::text) || '/video.mp4'::text))
+    )
+  );
+
+drop policy if exists "Users can delete own statuses" on public.status_updates;
+create policy "Users can delete own statuses"
+  on public.status_updates
+  for delete to authenticated
+  using (user_id = (select auth.uid()) and scheduled_at is null);
+
+-- Expired content is not viewable, but the owner needs its metadata/path to
+-- retry private media cleanup. This policy is owner-only and expiry-scoped.
+drop policy if exists "Owners can read expired own statuses for cleanup" on public.status_updates;
+create policy "Owners can read expired own statuses for cleanup"
+  on public.status_updates
+  for select to authenticated
+  using (user_id = (select auth.uid()) and expires_at <= now());
+
 create table if not exists private.scheduled_statuses (
   id uuid primary key default gen_random_uuid(),
   status_id uuid not null unique references public.status_updates(id) on delete cascade,
@@ -387,7 +454,7 @@ begin
     end if;
 
     update public.status_updates
-    set audience = item.target_audience
+    set audience = item.target_audience, scheduled_at = null
     where id = item.status_id and user_id = item.owner_id
       and scheduled_at <= now() and expires_at > now();
 
