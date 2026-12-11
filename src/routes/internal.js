@@ -147,4 +147,49 @@ router.post('/new-message', requireInternalSecret, async (req, res) => {
   }
 });
 
+// Status replies/reactions are pushed only after the backend revalidates that
+// the actor could view the target status. The webhook contains identifiers only;
+// no private status text, reply body, or media URL is ever put on a lock screen.
+router.post('/status-activity', requireInternalSecret, async (req, res) => {
+  const { activityType, statusId, actorId } = req.body || {};
+  if (!['status_reply', 'status_reaction'].includes(activityType)
+    || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(statusId || '')
+    || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(actorId || '')) {
+    return res.status(400).json({ error: 'Invalid Status activity payload' });
+  }
+  try {
+    const table = activityType === 'status_reply' ? 'status_replies' : 'status_reactions';
+    const actorColumn = activityType === 'status_reply' ? 'sender_id' : 'viewer_id';
+    const { data: activity, error: activityError } = await supabaseAdmin.from(table)
+      .select(`status_id,${actorColumn}`)
+      .eq('status_id', statusId)
+      .eq(actorColumn, actorId)
+      .limit(1)
+      .maybeSingle();
+    if (activityError) throw activityError;
+    if (!activity) return res.status(404).json({ error: 'Status activity not found' });
+
+    const { data: targets, error: visibilityError } = await supabaseAdmin.rpc('get_status_report_target', {
+      p_status_id: statusId,
+      p_viewer_id: actorId,
+    });
+    if (visibilityError) throw visibilityError;
+    const target = Array.isArray(targets) ? targets[0] : null;
+    if (!target?.owner_id || target.owner_id === actorId) return res.json({ sent: 0, skipped: true });
+
+    const { data: actor } = await supabaseAdmin.from('profiles').select('name').eq('id', actorId).maybeSingle();
+    const actorName = String(actor?.name || 'Someone').trim().slice(0, 80) || 'Someone';
+    const isReply = activityType === 'status_reply';
+    const result = await sendPushToUser(target.owner_id, {
+      title: actorName,
+      body: isReply ? 'Replied to your status' : 'Reacted to your status',
+      data: { type: activityType, statusId },
+    });
+    return res.json({ sent: result.sent || 0, failed: result.failed || 0, muted: Boolean(result.muted) });
+  } catch (err) {
+    console.error('[webhooks/status-activity] delivery failed:', err.message);
+    return res.status(500).json({ error: 'Unable to process Status notification' });
+  }
+});
+
 module.exports = router;
