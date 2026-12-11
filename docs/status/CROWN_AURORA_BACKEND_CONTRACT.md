@@ -201,3 +201,15 @@ This section supersedes the earlier kickoff note that described the branch as do
 - Do not apply these migrations from the feature branch or enable dependent production flags yet. First review the exact pending migration set after merge, run the repository's guarded main-only preview workflow, inspect its output, and use the explicit apply confirmation only after the preview is clean.
 - The Status migration rollout must be coordinated with deployment of the backend routes and frontend. Keep archive/scheduling/circle/report/AI dependent UI flags disabled until the matching schema and backend are deployed and smoke-tested.
 - Latest verified stop point: backend CI green at `f4c8fa1`; six Status migrations remain pending in production; no production apply or merge has occurred. Remaining backend scope includes safe discovery/public-content contracts, collaboration permissions, creator/business publishing, notification permission revalidation, and locale-aware API behavior.
+
+
+## Status activity notification extension — 2026-12-11
+
+- Added per-device status_replies_enabled and status_reactions_enabled preferences to push token records.
+- New reply/reaction insert triggers emit a minimal authenticated webhook containing only activity type, status ID and actor ID. The backend confirms the activity exists and reuses the server-only get_status_report_target visibility RPC for the actor before notifying the status owner.
+- Lock-screen text contains only the actor display name and a generic activity description; private Status text, reply bodies and media URLs are never included.
+- Expo delivery honors independent reply/reaction preferences, existing quiet-hour/timezone and sound settings, dedicated Android status/status-silent channels, and receipt-ticket tracking.
+- Frontend Notifications settings expose independent Status replies and Status reactions controls, sync them to each registered device, apply them to foreground presentation, and route notification taps to Status Updates.
+- Focused frontend and backend contract tests have been added and wired into quality workflows.
+- The guarded production migration set now contains seven pending Status migrations, including 20261211105000. Preview/apply workflows and exact-set tests have been updated; they remain main-only and apply still requires explicit confirmation.
+- This webhook path uses the existing pg_net fire-and-forget dispatch pattern. Expo ticket/receipt tracking records provider acceptance and later receipt outcomes; it is not a guarantee of handset delivery. Device-level delivery verification remains required.
