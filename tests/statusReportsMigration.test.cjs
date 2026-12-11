@@ -15,10 +15,10 @@ test('status report target is resolved through the authenticated viewer RLS cont
   assert.ok(start >= 0 && end > start);
   const handler = route.slice(start, end);
   assert.match(handler, /statusId/);
-  assert.match(handler, /createClient\(supabaseUrl, anonKey/);
-  assert.match(handler, /Authorization: `Bearer \${token}`/);
-  assert.match(handler, /userClient\.from\('status_updates'\)/);
-  assert.match(handler, /\.select\('id, user_id'\)/);
+  assert.match(handler, /supabaseAdmin\\.rpc\\('get_status_report_target'/);
+  assert.match(handler, /p_status_id: statusId/);
+  assert.match(handler, /p_viewer_id: req\\.user\\.id/);
+  assert.match(handler, /visibleTargets/);
   assert.match(handler, /Status not found or no longer available/);
   assert.match(handler, /resolvedReportedUserId = status\.user_id/);
   assert.match(handler, /status_id: statusId \|\| null/);
