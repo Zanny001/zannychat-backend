@@ -91,17 +91,22 @@ router.get('/feed', async (req, res) => {
   if (!rows?.length) return res.json({ statuses: [], nextCursor: null });
 
   const ownerIds = [...new Set(rows.map((row) => row.user_id).filter(Boolean))];
-  const { data: preferences, error: preferencesError } = await supabaseAdmin
-    .from('status_discovery_preferences')
-    .select('user_id')
-    .in('user_id', ownerIds)
-    .eq('discoverable', true);
-  if (preferencesError) {
-    console.error('[status-discovery] preference filter failed:', preferencesError.message);
+  const [{ data: preferences, error: preferencesError }, { data: mutedRows, error: mutedError }] = await Promise.all([
+    supabaseAdmin.from('status_discovery_preferences')
+      .select('user_id')
+      .in('user_id', ownerIds)
+      .eq('discoverable', true),
+    supabaseAdmin.from('muted_status_users')
+      .select('muted_user_id')
+      .eq('user_id', req.user.id),
+  ]);
+  if (preferencesError || mutedError) {
+    console.error('[status-discovery] preference/mute filter failed');
     return res.status(503).json({ error: 'Unable to verify public Status visibility' });
   }
   const enabledOwners = new Set((preferences || []).map((row) => row.user_id));
-  const candidates = rows.filter((row) => enabledOwners.has(row.user_id));
+  const mutedOwners = new Set((mutedRows || []).map((row) => row.muted_user_id));
+  const candidates = rows.filter((row) => enabledOwners.has(row.user_id) && !mutedOwners.has(row.user_id));
 
   const visibility = await Promise.all(candidates.map(async (status) => {
     const { data, error: visibilityError } = await supabaseAdmin.rpc('get_status_report_target', {
