@@ -1,10 +1,11 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const path = require('node:path');
 
-const migration = fs.readFileSync(new URL('../supabase/migrations/20261211105000_status_activity_push_notifications.sql', import.meta.url), 'utf8');
-const route = fs.readFileSync(new URL('../src/routes/internal.js', import.meta.url), 'utf8');
-const push = fs.readFileSync(new URL('../src/config/pushClient.js', import.meta.url), 'utf8');
+const migration = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261211105000_status_activity_push_notifications.sql'), 'utf8');
+const route = fs.readFileSync(path.join(__dirname, '../src/routes/internal.js'), 'utf8');
+const push = fs.readFileSync(path.join(__dirname, '../src/config/pushClient.js'), 'utf8');
 
 test('Status activity push migration adds independent per-device reply and reaction preferences', () => {
   assert.match(migration, /status_replies_enabled boolean not null default true/);
