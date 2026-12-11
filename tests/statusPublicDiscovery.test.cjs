@@ -44,6 +44,8 @@ test('Public discovery API uses opt-in settings and canonical visibility before 
   assert.ok(route.includes('Cache-Control'));
   assert.ok(route.includes('created_at.lt.'));
   assert.ok(route.includes('id.lt.'));
+  assert.ok(route.includes('created_at.eq.${createdAtValue}'));
+  assert.ok(!route.includes('before.toISOString()'));
   assert.ok(route.includes('nextCursor'));
   assert.ok(index.includes("app.use('/status/discovery', statusDiscoveryRouter)"));
 });
