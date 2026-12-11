@@ -76,7 +76,7 @@ jobs:
             gsub(/[\x60[:space:]]/, "", remote_version)
             if (local_version != "" && remote_version == "") print local_version
           }' | sort)"
-          EXPECTED="$(printf '%s\n' 20261211095000 20261211100000 20261211101000 20261211102000 20261211103000 | sort)"
+          EXPECTED="$(printf '%s\n' 20261211095000 20261211100000 20261211101000 20261211102000 20261211103000 20261211104000 | sort)"
           if [ "$PENDING" != "$EXPECTED" ]; then
             echo "::error::Unexpected pending migration set; no changes were applied."
             printf 'Expected:\n%s\nActual:\n%s\n' "$EXPECTED" "$PENDING"
