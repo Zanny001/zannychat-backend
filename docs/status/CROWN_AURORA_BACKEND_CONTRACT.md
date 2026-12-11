@@ -1,0 +1,97 @@
+# ZannyChat Status — Backend Contract & Security Plan
+
+**Status:** Active implementation milestone  
+**Branch:** `feat/status-crown-aurora-22-area`  
+**Baseline:** `main`
+
+## Existing schema capabilities confirmed in repository
+
+The migration history already includes:
+- `status_updates` text/media/video content and expiry.
+- Private `status-media` storage.
+- `status_views` receipts and own-status aggregated view counts.
+- `status_reactions` and `status_replies`.
+- Realtime status updates.
+- Muted status users and contact exclusions.
+- Selected audience recipient records.
+- Server-enforced expiry and bidirectional block visibility protections.
+- Storage path, MIME and upload hardening.
+
+Relevant existing migrations include 0016, 0022–0032, 0044–0047, 0050 and later status hardening migrations. Treat migration history as authoritative; do not recreate these objects.
+
+## Required backend contracts by capability
+
+### Existing core
+Preserve current schema, RPCs, storage bucket, RLS and service contracts for publish/list/view/react/reply/mute/exclusion/expiry. Confirm exact current function and policy definitions before changing any.
+
+### Viewer
+- Every read and interaction must call or inherit a server-side authorization check.
+- View receipts must be recorded only for an eligible viewer and must not expose private receipt identities beyond owner permissions.
+- Reactions and replies must remain bound to active, visible statuses.
+- Signed media URLs must be short-lived and minted only after status visibility is established.
+- Expired statuses must be inaccessible even if a client retains cached metadata or media URLs.
+
+### Custom circles
+Proposed normalized entities: owner-scoped circles, circle memberships and membership audit/version metadata. Publishing must snapshot or deterministically resolve recipients according to a documented policy. Enforce no self-membership, contact/block eligibility, owner-only mutation and audience checks on all downstream resources. Define whether membership edits affect already-published statuses before implementation; default to immutable publish-time recipient snapshot for predictable privacy.
+
+### Archive and Highlights
+- Archive is owner-only and must not make expired content available to former viewers.
+- Define retention, deletion, account-deletion cleanup and storage lifecycle.
+- Highlights are explicitly owner-published profile content with separate visibility policy and expiry/retention rules; never silently convert private statuses into public/profile content.
+- Media access must use dedicated authorization, not bypass private status RLS.
+
+### Scheduling and drafts
+- Server-side schedule records need owner-only access, idempotent worker claims, retry limits, timezone-safe scheduling and cancellation race handling.
+- Drafts remain private to the author.
+- Publishing worker must revalidate current account status, audience membership, media ownership, policy and expiry at execution time.
+
+### Collaboration
+- Invitation, acceptance, revocation and contributor attribution must be explicit.
+- Only the owner controls publication and final audience unless a clearly defined co-owner model is approved.
+- Contributors cannot expand audience or retrieve private viewer lists.
+- Audit changes and moderate/report contributions.
+
+### Public discovery and business/creator
+- Public content must be an explicit opt-in content class, not a client-side filter over contact statuses.
+- Add moderation, reporting, rate limits, ranking abuse controls and creator/business identity verification where needed.
+- No precise location disclosure without explicit per-post consent.
+- Separate analytics aggregates from identifiable viewer receipts; enforce minimum cohort thresholds where appropriate.
+
+### AI and multilingual
+- AI calls must be opt-in, disclose processing/provider, minimize submitted data and avoid sending private audience metadata.
+- Apply rate limits, quotas, retention controls and provider failure handling.
+- Translation is a derived artifact with provenance; original content remains available.
+- Never use AI processing to broaden access or infer sensitive attributes.
+
+### Safety, privacy and notifications
+- Report/block/mute enforcement must apply consistently to discovery, playback, replies, mentions, collaboration and notifications.
+- Notification jobs must re-check current permission and status validity before delivery.
+- Privacy transparency endpoints must explain actual server state, not infer access from stale client state.
+
+## Migration discipline
+
+1. Audit current main schema, policies, indexes, RPCs and migration ledger.
+2. Add only additive, forward-only migrations with stable timestamped names.
+3. Include migration regression tests and RLS tests for both allowed and denied cases.
+4. Never loosen existing status policies to make a new UI feature work.
+5. Do not apply production migrations as part of this planning/audit checkpoint.
+6. Use the repository's approved migration workflow and verify its run result before enabling dependent UI.
+7. Test rollback/forward recovery strategy; prefer safe feature flags for staged rollout.
+
+## Backend acceptance gates
+
+- Owner, eligible viewer, ineligible viewer, blocked user and expired-status test matrix.
+- Contacts, excluded contacts, selected contacts and custom circles.
+- Media storage path ownership and short-lived signed URL checks.
+- Receipt/reaction/reply privacy and rate limits.
+- Idempotent scheduling and publishing, cancellation races and worker lease recovery.
+- Archive/Highlights retention, deletion and account-deletion cleanup.
+- Collaboration permission changes and revocation.
+- Discovery cannot return private statuses or private metadata.
+- Notification delivery revalidates permissions.
+- Query plans and indexes for high-volume viewer/discovery paths.
+- Full existing backend test suite remains green.
+
+## Kickoff status
+
+This branch initially contains only this contract document. No schema, production data, secrets, feature flags or deployment settings have been changed. Implementation begins after Gate 0 identifies exact gaps and proves each proposed change is necessary.
