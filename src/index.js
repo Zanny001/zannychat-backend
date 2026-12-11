@@ -24,6 +24,7 @@ const { startLivePkBattleSettlementWorker } = require('./jobs/livePkBattleSettle
 const linkPreviewRouter = require('./routes/linkPreview');
 const safetyRouter = require('./routes/safety');
 const statusSchedulingRouter = require('./routes/statusScheduling');
+const statusArchiveRouter = require('./routes/statusArchive');
 const supportRouter = require('./routes/support');
 const accountRouter = require('./routes/account');
 const channelsRouter = require('./routes/channels');
@@ -303,6 +304,7 @@ app.use('/ai', aiRouter);
 app.use('/link-preview', linkPreviewRouter);
 app.use('/safety', safetyRouter);
 app.use('/status/scheduled', statusSchedulingRouter);
+app.use('/status/archive', statusArchiveRouter);
 app.use('/support', supportRouter);
 app.use('/account', accountRouter);
 app.use('/channels', channelsRouter);
