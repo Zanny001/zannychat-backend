@@ -9,19 +9,19 @@ const migration = fs.readFileSync(
   'utf8'
 );
 
-test('status report target is resolved through the authenticated viewer RLS context', () => {
+test('status report target is resolved through the authenticated viewer policy RPC', () => {
   const start = route.indexOf("router.post('/report'");
   const end = route.indexOf("\n});", start);
   assert.ok(start >= 0 && end > start);
   const handler = route.slice(start, end);
-  assert.match(handler, /statusId/);
-  assert.match(handler, /supabaseAdmin\\.rpc\\('get_status_report_target'/);
+  assert.ok(handler.includes('statusId'));
+  assert.ok(handler.includes("supabaseAdmin.rpc('get_status_report_target'"));
   assert.ok(handler.includes('p_status_id: statusId'));
-  assert.match(handler, /p_viewer_id: req\\.user\\.id/);
-  assert.match(handler, /visibleTargets/);
-  assert.match(handler, /Status not found or no longer available/);
-  assert.match(handler, /resolvedReportedUserId = status\.user_id/);
-  assert.match(handler, /status_id: statusId \|\| null/);
+  assert.ok(handler.includes('p_viewer_id: req.user.id'));
+  assert.ok(handler.includes('visibleTargets'));
+  assert.ok(handler.includes('Status not found or no longer available'));
+  assert.ok(handler.includes('resolvedReportedUserId = status.owner_id'));
+  assert.ok(handler.includes('status_id: statusId || null'));
 });
 
 test('status report schema change is additive and keeps existing report policies intact', () => {
