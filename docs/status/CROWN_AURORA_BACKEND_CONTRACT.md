@@ -176,3 +176,18 @@ The backend now extends the existing safety report contract to accept an optiona
 - New focused tests cover archive migration, owner-scoped route, retention worker, account-deletion bucket inclusion, caption validation and caption route. Backend quality passed on checkpoint 36d03f5.
 - All six Status migrations remain unapplied in production. The manual preview/apply workflows are main-only; preview is dry-run only, and apply requires explicit confirmation plus an exact six-migration pending set. No production schema or data has been changed by this implementation branch.
 - The archive/Highlights API and retention worker remain disabled until the migration is applied and STATUS_ARCHIVE_ENABLED=true is configured in the backend environment.
+
+
+## Implementation checkpoint — runtime capabilities added (2026-12-11)
+
+This section supersedes the earlier kickoff note that described the branch as documentation-only. The branch now includes runtime code, migrations, route/worker tests and guarded production migration workflows.
+
+- Status reporting now resolves a report target through the canonical status visibility function, so a viewer cannot report a status they are not permitted to see. The report records the status reference and resolves the owner on the server.
+- Private named audience circles are owner-scoped, bounded to 100 eligible contacts, reject self-membership and bidirectional blocks, and expand to the existing immutable per-status recipient snapshot. The existing can_view_status function remains the final visibility gate.
+- Scheduled Status publishing uses private pending rows, authenticated owner-scoped endpoints, private media upload confirmation, bounded scheduling windows/queue sizes, cancellation and a SKIP LOCKED idempotent delivery worker. Unready media cannot publish.
+- Archive and Highlights use a separate private storage bucket and private-schema records, owner-scoped service-role RPCs, short-lived signed media URLs and a 365-day retention cleanup worker. Source media is removed only after archive copy/finalization succeeds; account storage cleanup includes the archive bucket.
+- AI caption suggestions use the authenticated AI limiter, bounded inputs/outputs and explicit prompt instructions treating user caption text as untrusted content. Suggestions do not publish content.
+- Six additive migrations are included: 20261211095000, 20261211100000, 20261211101000, 20261211102000, 20261211103000 and 20261211104000. The main-only preview workflow is dry-run only; the apply workflow requires explicit boolean confirmation and revalidates the exact pending set immediately before apply.
+- Backend quality passed on checkpoint 2f1d6bf, including new report, circles, scheduling, archive, retention, account-cleanup and AI caption tests.
+- No production migration has been applied and no production feature flag has been enabled. The backend PR remains draft/unmerged.
+- Still outside this backend slice: explicit collaboration invitation/acceptance/revocation, separately opted-in public discovery and community moderation, verified creator/business publishing, and status-specific notification delivery. These require further security and product implementation before they can be enabled.
