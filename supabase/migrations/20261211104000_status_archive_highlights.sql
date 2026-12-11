@@ -280,9 +280,11 @@ language sql
 security definer
 set search_path = ''
 as $function$
-  select h.id, h.title, h.created_at, h.updated_at, count(i.id)
+  select h.id, h.title, h.created_at, h.updated_at, count(a.id)
   from private.status_highlights h
   left join private.status_highlight_items i on i.highlight_id = h.id and i.owner_id = h.owner_id
+  left join private.status_archives a on a.id = i.archive_id and a.owner_id = h.owner_id
+    and a.retention_expires_at > now()
   where h.owner_id = p_owner_id
   group by h.id, h.title, h.created_at, h.updated_at
   order by h.created_at desc
@@ -308,6 +310,7 @@ as $function$
   from private.status_highlights h
   join private.status_highlight_items i on i.highlight_id = h.id and i.owner_id = h.owner_id
   join private.status_archives a on a.id = i.archive_id and a.owner_id = h.owner_id
+    and a.retention_expires_at > now()
   where h.id = p_highlight_id and h.owner_id = p_owner_id
   order by i.position asc;
 $function$;
