@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm_production_apply:
-        description: "Confirm applying exactly the five reviewed Status migrations to production"
+        description: "Confirm applying exactly the six reviewed Status migrations to production"
         required: true
         type: boolean
         default: false
@@ -19,7 +19,7 @@ concurrency:
 jobs:
   apply:
     if: inputs.confirm_production_apply == true && github.ref == 'refs/heads/main'
-    name: Apply exactly five approved Status migrations
+    name: Apply exactly six approved Status migrations
     runs-on: ubuntu-latest
     environment: production
     env:
