@@ -32,6 +32,8 @@ test('Public discovery API uses opt-in settings and canonical visibility before 
   assert.ok(route.includes(".eq('audience', 'public')"));
   assert.ok(route.includes("status_discovery_preferences"));
   assert.ok(route.includes('get_status_report_target'));
+  assert.ok(route.includes("from('muted_status_users')"));
+  assert.ok(route.includes('!mutedOwners.has(row.user_id)'));
   assert.ok(route.includes('createSignedUrl'));
   assert.ok(route.includes("privacy?.profile_visibility === 'everyone'"));
   assert.ok(route.includes("privacy?.photo_visibility === 'everyone'"));
