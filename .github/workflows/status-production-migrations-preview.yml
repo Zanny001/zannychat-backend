@@ -61,7 +61,7 @@ jobs:
           printf 'workdir=%s\n' "$WORKDIR" >> "$GITHUB_OUTPUT"
           find "$WORKDIR/supabase/migrations" -maxdepth 1 -type f -printf '%f\n' | sort
 
-      - name: Assert exactly the five Status migrations are pending
+      - name: Assert exactly the six Status migrations are pending
         env:
           WORKDIR: ${{ steps.workspace.outputs.workdir }}
         run: |
