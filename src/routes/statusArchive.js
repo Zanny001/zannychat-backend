@@ -73,7 +73,7 @@ router.post('/expired', async (req, res) => {
   for (let batch = 0; batch < 10; batch += 1) {
     const { data: expired, error } = await supabaseAdmin.rpc('list_expired_statuses_for_archive', {
       p_owner_id: ownerId,
-      p_limit: 100,
+      p_limit: 10,
     });
     if (error) {
       console.error('[status-archive] expired status lookup failed:', error.message);
@@ -133,7 +133,7 @@ router.post('/expired', async (req, res) => {
     }
 
     if (batchFailed > 0) break;
-    if (expired.length < 100) break;
+    if (expired.length < 10) break;
     if (batch === 9) more = true;
   }
 
