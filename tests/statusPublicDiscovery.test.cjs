@@ -33,6 +33,8 @@ test('Public discovery API uses opt-in settings and canonical visibility before 
   assert.ok(route.includes("status_discovery_preferences"));
   assert.ok(route.includes('get_status_report_target'));
   assert.ok(route.includes('createSignedUrl'));
+  assert.ok(route.includes("privacy?.profile_visibility === 'everyone'"));
+  assert.ok(route.includes("privacy?.photo_visibility === 'everyone'"));
   assert.ok(route.includes('function isSafeStatusMediaPath(row)'));
   assert.ok(route.includes('${row.user_id}/${row.id}/photo.${extension}'));
   assert.ok(route.includes('${row.user_id}/${row.id}/video.${extension}'));
