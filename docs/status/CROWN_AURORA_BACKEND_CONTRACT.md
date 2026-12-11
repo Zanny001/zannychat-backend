@@ -191,3 +191,13 @@ This section supersedes the earlier kickoff note that described the branch as do
 - Backend quality passed on checkpoint 2f1d6bf, including new report, circles, scheduling, archive, retention, account-cleanup and AI caption tests.
 - No production migration has been applied and no production feature flag has been enabled. The backend PR remains draft/unmerged.
 - Still outside this backend slice: explicit collaboration invitation/acceptance/revocation, separately opted-in public discovery and community moderation, verified creator/business publishing, and status-specific notification delivery. These require further security and product implementation before they can be enabled.
+
+
+## Release checkpoint — 2026-12-11 17:23 WAT
+
+- Backend PR #347 is open, mergeable and draft at `f4c8fa19fade3eaa4c5469792cad637a04ecffaa`; paired frontend PR #416 is open and draft at `c861af547d3f787a71bc7eb8279636765f98cd45`.
+- GitHub Actions Backend quality passed at the exact backend PR head. This confirms repository CI only; it does not prove production migration compatibility or device-level integration.
+- A read-only production migration-ledger check confirms that the six Status migrations in this PR are not yet applied: `20261211095000`, `20261211100000`, `20261211101000`, `20261211102000`, `20261211103000`, and `20261211104000`. Production project remains ACTIVE_HEALTHY. No live schema or data was changed by this check.
+- Do not apply these migrations from the feature branch or enable dependent production flags yet. First review the exact pending migration set after merge, run the repository's guarded main-only preview workflow, inspect its output, and use the explicit apply confirmation only after the preview is clean.
+- The Status migration rollout must be coordinated with deployment of the backend routes and frontend. Keep archive/scheduling/circle/report/AI dependent UI flags disabled until the matching schema and backend are deployed and smoke-tested.
+- Latest verified stop point: backend CI green at `f4c8fa1`; six Status migrations remain pending in production; no production apply or merge has occurred. Remaining backend scope includes safe discovery/public-content contracts, collaboration permissions, creator/business publishing, notification permission revalidation, and locale-aware API behavior.
