@@ -6,7 +6,7 @@ const path = require('node:path');
 const workflows = path.join(__dirname, '../.github/workflows');
 const preview = fs.readFileSync(path.join(workflows, 'status-production-migrations-preview.yml'), 'utf8');
 const apply = fs.readFileSync(path.join(workflows, 'apply-approved-status-migrations.yml'), 'utf8');
-const expected = ['20261211095000','20261211100000','20261211101000','20261211102000','20261211103000','20261211104000'];
+const expected = ['20261211095000','20261211100000','20261211101000','20261211102000','20261211103000','20261211104000','20261211105000'];
 
 test('Status migration preview is manual, main-only and dry-run only', () => {
   assert.match(preview, /workflow_dispatch/);
