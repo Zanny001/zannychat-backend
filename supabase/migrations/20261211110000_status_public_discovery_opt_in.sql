@@ -90,6 +90,57 @@ as $function$
   );
 $function$;
 
+create or replace function public.create_status_update(
+  p_text text,
+  p_audience text,
+  p_media_kind text,
+  p_expiry_hours integer
+)
+returns public.status_updates
+language plpgsql
+set search_path = ''
+as $function$
+declare
+  v_user uuid := auth.uid();
+  v_created timestamptz := pg_catalog.now();
+  v_row public.status_updates%rowtype;
+  v_hours integer := coalesce(p_expiry_hours, 24);
+  v_text text := nullif(pg_catalog.btrim(coalesce(p_text, '')), '');
+begin
+  if v_user is null then
+    raise exception 'Authentication required' using errcode = '42501';
+  end if;
+  if v_hours not in (6, 12, 24, 48) then
+    raise exception 'Invalid status expiry. Choose 6, 12, 24 or 48 hours.' using errcode = '22023';
+  end if;
+  if coalesce(p_audience, '') not in ('contacts', 'selected_contacts', 'only_me', 'public') then
+    raise exception 'Invalid status audience.' using errcode = '22023';
+  end if;
+  if p_media_kind is not null and p_media_kind not in ('image', 'video') then
+    raise exception 'Invalid status media type.' using errcode = '22023';
+  end if;
+  if p_media_kind is null and v_text is null then
+    raise exception 'Write a status before publishing.' using errcode = '22023';
+  end if;
+  if pg_catalog.char_length(coalesce(v_text, '')) > 700 then
+    raise exception 'Status text is too long.' using errcode = '22023';
+  end if;
+
+  insert into public.status_updates (
+    user_id, text, audience, media_kind, media_path, created_at, expires_at
+  ) values (
+    v_user, v_text, p_audience, p_media_kind,
+    case when p_media_kind is null then null else 'pending' end,
+    v_created, v_created + pg_catalog.make_interval(hours => v_hours)
+  )
+  returning * into v_row;
+  return v_row;
+end;
+$function$;
+
+revoke all on function public.create_status_update(text, text, text, integer) from public, anon;
+grant execute on function public.create_status_update(text, text, text, integer) to authenticated;
+
 create or replace function public.enforce_public_status_discovery_opt_in()
 returns trigger
 language plpgsql
