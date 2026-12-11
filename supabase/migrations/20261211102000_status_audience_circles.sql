@@ -34,7 +34,7 @@ alter table public.status_audience_circle_members enable row level security;
 
 revoke all on table public.status_audience_circles, public.status_audience_circle_members from public, anon;
 grant select, insert, update, delete on table public.status_audience_circles to authenticated;
-grant select, insert, update, delete on table public.status_audience_circle_members to authenticated;
+grant select, delete on table public.status_audience_circle_members to authenticated;
 
 drop policy if exists "Owners manage their own status audience circles" on public.status_audience_circles;
 create policy "Owners manage their own status audience circles"
@@ -50,27 +50,11 @@ create policy "Owners read their own status audience circle members"
   using (owner_id = (select auth.uid()));
 
 drop policy if exists "Owners manage eligible status audience circle members" on public.status_audience_circle_members;
-create policy "Owners manage eligible status audience circle members"
+drop policy if exists "Owners delete their status audience circle members" on public.status_audience_circle_members;
+create policy "Owners delete their status audience circle members"
   on public.status_audience_circle_members
-  for all to authenticated
-  using (owner_id = (select auth.uid()))
-  with check (
-    owner_id = (select auth.uid())
-    and member_id <> (select auth.uid())
-    and exists (
-      select 1
-      from public.conversation_participants mine
-      join public.conversation_participants theirs
-        on theirs.conversation_id = mine.conversation_id
-      where mine.user_id = (select auth.uid())
-        and theirs.user_id = status_audience_circle_members.member_id
-    )
-    and not exists (
-      select 1 from public.blocked_users b
-      where (b.blocker_id = (select auth.uid()) and b.blocked_id = status_audience_circle_members.member_id)
-         or (b.blocker_id = status_audience_circle_members.member_id and b.blocked_id = (select auth.uid()))
-    )
-  );
+  for delete to authenticated
+  using (owner_id = (select auth.uid()));
 
 create or replace function public.replace_status_audience_circle_members(
   p_circle_id uuid,
