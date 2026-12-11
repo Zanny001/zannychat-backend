@@ -14,7 +14,8 @@ test('custom Status circles are owner-scoped, RLS-protected and bounded', () => 
   assert.match(migration, /alter table public\.status_audience_circles enable row level security/i);
   assert.match(migration, /alter table public\.status_audience_circle_members enable row level security/i);
   assert.match(migration, /grant select, insert, update, delete on table public\.status_audience_circles to authenticated/i);
-  assert.match(migration, /grant select, insert, update, delete on table public\.status_audience_circle_members to authenticated/i);
+  assert.match(migration, /grant select, delete on table public\.status_audience_circle_members to authenticated/i);
+  assert.doesNotMatch(migration, /grant (?:insert|update|select, insert|select, update) on table public\.status_audience_circle_members to authenticated/i);
   assert.match(migration, /owner_id = \(select auth\.uid\(\)\)/i);
   assert.match(migration, /cardinality\(v_ids\) > 100/i);
 });
