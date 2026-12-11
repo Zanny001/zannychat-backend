@@ -11,6 +11,20 @@ router.use(requireAuth, makeLimiter({
   error: 'Public Status discovery is rate-limited. Please wait before trying again.',
 }));
 
+function isSafeStatusMediaPath(row) {
+  if (!row || !row.id || !row.user_id || !row.media_path || row.media_path === 'pending') return false;
+  const extension = String(row.media_path).split('.').pop().toLowerCase();
+  if (row.media_kind === 'image') {
+    return ['jpg', 'png', 'webp', 'gif', 'heic', 'heif'].includes(extension)
+      && row.media_path === `${row.user_id}/${row.id}/photo.${extension}`;
+  }
+  if (row.media_kind === 'video') {
+    return ['mp4', 'mov'].includes(extension)
+      && row.media_path === `${row.user_id}/${row.id}/video.${extension}`;
+  }
+  return false;
+}
+
 function unavailable(res) {
   return res.status(503).json({ error: 'Public Status discovery is not available yet' });
 }
@@ -122,7 +136,7 @@ router.get('/feed', async (req, res) => {
     const profile = profiles.get(row.user_id);
     const privacy = details.get(row.user_id);
     let mediaUrl = null;
-    if (row.media_path && row.media_path !== 'pending') {
+    if (isSafeStatusMediaPath(row)) {
       const { data: signed, error: signedError } = await supabaseAdmin.storage
         .from('status-media').createSignedUrl(row.media_path, 300);
       if (!signedError) mediaUrl = signed?.signedUrl || null;
