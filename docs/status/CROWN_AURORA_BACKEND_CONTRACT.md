@@ -150,3 +150,15 @@ The backend now extends the existing safety report contract to accept an optiona
 - Circle membership is not a visibility grant. The frontend expands selected circle members into the existing `status_audience_recipients` snapshot at publish time. Existing `can_view_status` remains the final authorization gate, so expiry, blocks, exclusions and recipient rules remain effective.
 - `tests/statusAudienceCirclesMigration.test.cjs` is wired into `npm run test:status-circles` and backend quality CI.
 - The migration has not been applied to production. It must be reviewed and applied after the Status report migrations through the approved migration workflow before circle UI is enabled in production.
+
+
+## Runtime checkpoint — scheduled Status delivery and production migration gates (2026-12-11)
+
+- `20261211103000_scheduled_statuses.sql` adds a private, service-role-only schedule queue and recipient snapshot table. The backend creates a private placeholder Status row with `audience='only_me'`; the visibility function and SELECT policy hide future rows even from their owner.
+- Authenticated clients cannot set `scheduled_at` directly: insert/update policies require it to be null, and direct deletion is blocked until the row is published or expired. Expired own rows remain owner-readable/cleanable without becoming viewable to contacts.
+- The authenticated backend API validates the owner, audience, time window (5 minutes to 30 days), expiry, media type/extension, contact eligibility, exclusions and a 50-pending-status limit. Media must be uploaded and confirmed before delivery.
+- The API supports list, upload confirmation and cancellation. Cancellation marks the row private/expired, removes media through the service role, then finalizes the row.
+- `src/jobs/scheduledStatuses.js` invokes the bounded `deliver_due_scheduled_statuses` RPC. The SQL worker uses `FOR UPDATE SKIP LOCKED`, publishes only ready/due statuses, snapshots selected recipients and clears the scheduled visibility gate atomically. The worker and route remain disabled unless `STATUS_SCHEDULING_ENABLED=true`.
+- CI includes migration, route, worker and migration-workflow contract tests. Backend quality passed on the corrected scheduling head.
+- Manual production migration workflows are now included: `.github/workflows/status-production-migrations-preview.yml` is dry-run only; `.github/workflows/apply-approved-status-migrations.yml` requires explicit boolean confirmation, main branch, production environment and an exact five-migration pending set. Neither workflow has been run; no production migration was applied.
+- The five Status migrations are `20261211095000`, `20261211100000`, `20261211101000`, `20261211102000`, and `20261211103000`. Apply only after PR #347 is reviewed/merged and the preview workflow confirms the exact pending set.
