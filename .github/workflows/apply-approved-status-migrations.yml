@@ -92,7 +92,7 @@ jobs:
           cd "$WORKDIR"
           supabase db push --dry-run --linked
 
-      - name: Apply exactly the five approved Status migrations
+      - name: Apply exactly the six approved Status migrations
         env:
           WORKDIR: ${{ steps.workspace.outputs.workdir }}
         run: |
