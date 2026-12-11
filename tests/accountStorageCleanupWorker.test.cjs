@@ -23,8 +23,8 @@ test('account deletion queues cleanup before Auth deletion and only releases it 
   assert.ok(account.includes('storageCleanupPending'));
 });
 
-test('cleanup is limited to personal media buckets and never deletes shared chat media', () => {
-  assert.ok(job.includes("['avatars', 'private-avatars', 'status-media', 'live-replays']"));
+test('cleanup is limited to personal media buckets and includes private Status archive media and never deletes shared chat media', () => {
+  assert.ok(job.includes("['avatars', 'private-avatars', 'status-media', 'status-archive', 'live-replays']"));
   assert.equal(job.includes("'chat-media'"), false);
   assert.ok(job.includes('owner_id.eq.'));
   assert.ok(job.includes('name.like.'));
