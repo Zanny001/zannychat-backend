@@ -26,6 +26,8 @@ test('collaboration grants only accepted invitees visibility without bypassing b
   assert.match(migration, /public\.blocked_users/i);
   assert.match(migration, /public\.status_excluded_users/i);
   assert.match(migration, /public\.can_view_status/i);
+  assert.match(migration, /s\.audience = 'public'[\s\S]*?public\.status_discovery_preferences/i);
+  assert.match(migration, /s\.scheduled_at is null or s\.scheduled_at <= pg_catalog\.now\(\)/i);
   assert.match(migration, /list_my_status_collaboration_permissions/i);
   assert.match(migration, /claim_status_collaboration_invite_deliveries/i);
   assert.match(migration, /complete_status_collaboration_invite_delivery/i);
