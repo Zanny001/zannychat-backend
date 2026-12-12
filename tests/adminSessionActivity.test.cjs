@@ -6,7 +6,7 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '..');
 const migration = fs.readFileSync(path.join(root, 'supabase/migrations/20261209210000_platform_admin_session_activity.sql'), 'utf8');
 const authMiddleware = fs.readFileSync(path.join(root, 'src/middleware/requireAdminSession.js'), 'utf8');
-const registryMigration = fs.readFileSync(path.join(root, 'supabase/migrations/20261209163000_platform_admin_session_registry.sql'), 'utf8');
+const registryMigration = fs.readFileSync(path.join(root, 'supabase/migrations/20261209164225_platform_admin_session_registry.sql'), 'utf8');
 
 test('successful independent admin session checks update last_seen_at at most once per five minutes', () => {
   assert.match(migration, /update private\.platform_admin_sessions s/i);
