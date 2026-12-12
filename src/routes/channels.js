@@ -337,6 +337,13 @@ router.get('/discover/feed', async (req, res) => {
       : { data: [], error: null };
     if (preferenceError) return res.status(503).json({ error: 'Unable to verify shared Status privacy' });
     const discoverable = new Set((preferences || []).map((row) => row.user_id));
+    const { data: verifiedRows, error: verifiedError } = owners.length
+      ? await supabaseAdmin.from('creator_verified_publishers').select('user_id,applicant_type,display_name,business_name').in('user_id', owners)
+      : { data: [], error: null };
+    if (verifiedError) return res.status(503).json({ error: 'Unable to verify publisher badge status' });
+    const verifiedById = new Map((verifiedRows || []).map((row) => [row.user_id, {
+      applicantType: row.applicant_type, displayName: row.display_name, businessName: row.business_name,
+    }]));
     const eligible = (statusRows || []).filter((row) => discoverable.has(row.user_id));
     const visibility = await Promise.all(eligible.map(async (row) => {
       const { data, error: visibilityError } = await supabaseAdmin.rpc('get_status_report_target', { p_status_id: row.id, p_viewer_id: req.user.id });
@@ -348,7 +355,7 @@ router.get('/discover/feed', async (req, res) => {
         const { data: signed, error: signedError } = await supabaseAdmin.storage.from('status-media').createSignedUrl(row.media_path, 300);
         if (!signedError) mediaUrl = signed?.signedUrl || null;
       }
-      return { id: row.id, text: row.text, mediaKind: row.media_kind, mediaUrl, createdAt: row.created_at, expiresAt: row.expires_at, creatorId: row.user_id };
+      return { id: row.id, text: row.text, mediaKind: row.media_kind, mediaUrl, createdAt: row.created_at, expiresAt: row.expires_at, creatorId: row.user_id, verifiedPublisher: verifiedById.get(row.user_id) || null };
     }));
     if (visibility.some((item) => item?.error)) return res.status(503).json({ error: 'Unable to verify shared Status visibility' });
     for (const item of visibility.filter(Boolean)) statusShareById.set(item.id, item);
@@ -435,6 +442,13 @@ router.get('/:channelId/posts', async (req, res) => {
       : { data: [], error: null };
     if (preferenceError) return res.status(503).json({ error: 'Unable to verify shared Status privacy' });
     const discoverable = new Set((preferences || []).map((row) => row.user_id));
+    const { data: verifiedRows, error: verifiedError } = owners.length
+      ? await supabaseAdmin.from('creator_verified_publishers').select('user_id,applicant_type,display_name,business_name').in('user_id', owners)
+      : { data: [], error: null };
+    if (verifiedError) return res.status(503).json({ error: 'Unable to verify publisher badge status' });
+    const verifiedById = new Map((verifiedRows || []).map((row) => [row.user_id, {
+      applicantType: row.applicant_type, displayName: row.display_name, businessName: row.business_name,
+    }]));
     const eligible = (statusRows || []).filter((row) => discoverable.has(row.user_id));
     const visibility = await Promise.all(eligible.map(async (row) => {
       const { data, error: visibilityError } = await supabaseAdmin.rpc('get_status_report_target', {
@@ -449,7 +463,7 @@ router.get('/:channelId/posts', async (req, res) => {
         if (!signedError) mediaUrl = signed?.signedUrl || null;
       }
       return { id: row.id, text: row.text, mediaKind: row.media_kind, mediaUrl,
-        createdAt: row.created_at, expiresAt: row.expires_at, creatorId: row.user_id };
+        createdAt: row.created_at, expiresAt: row.expires_at, creatorId: row.user_id, verifiedPublisher: verifiedById.get(row.user_id) || null };
     }));
     if (visibility.some((item) => item?.error)) return res.status(503).json({ error: 'Unable to verify shared Status visibility' });
     for (const item of visibility.filter(Boolean)) statusShareById.set(item.id, item);
