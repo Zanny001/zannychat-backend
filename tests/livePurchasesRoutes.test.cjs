@@ -9,7 +9,7 @@ const signatureVerifier = fs.readFileSync(path.join(__dirname, '../src/utils/pay
 const gifts = fs.readFileSync(path.join(__dirname, '../src/routes/liveGifts.js'), 'utf8');
 const index = fs.readFileSync(path.join(__dirname, '../src/index.js'), 'utf8');
 const migration = fs.readFileSync(
-  path.join(__dirname, '../supabase/migrations/20261123160000_live_monetization_foundation.sql'),
+  path.join(__dirname, '../supabase/migrations/20261123120038_live_monetization_foundation_20261123160000.sql'),
   'utf8',
 );
 
