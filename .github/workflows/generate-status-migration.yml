@@ -25,8 +25,8 @@ jobs:
       - name: Generate timestamped migration
         run: |
           set -euo pipefail
-          supabase migration new status_verified_publisher_and_community_shares
-          generated="$(find supabase/migrations -maxdepth 1 -type f -name '*_status_verified_publisher_and_community_shares.sql' -print -quit)"
+          supabase migration new status_activity_push_outbox
+          generated="$(find supabase/migrations -maxdepth 1 -type f -name '*_status_activity_push_outbox.sql' -print -quit)"
           test -n "$generated"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
