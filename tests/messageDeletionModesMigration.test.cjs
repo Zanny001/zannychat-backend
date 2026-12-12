@@ -19,6 +19,10 @@ test('message hiding migration safely reruns over an existing deployment', () =>
   assert.match(sql, /drop policy if exists "Members can read visible messages in their conversations"/i);
   assert.match(sql, /primary key \(message_id, user_id\)/i);
   assert.match(sql, /user_id = \(select auth\.uid\(\)\)/i);
+  assert.match(sql, /create or replace function private\.is_conversation_member\(p_conversation_id uuid\)/i);
+  assert.match(sql, /security definer/i);
+  assert.match(sql, /set search_path = ''/i);
+  assert.match(sql, /grant execute on function private\.is_conversation_member\(uuid\) to authenticated/i);
 });
 
 test('global deletion is authenticated, participant-scoped, sender-only, and rejects repeat retraction', () => {
