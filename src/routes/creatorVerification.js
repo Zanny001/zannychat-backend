@@ -55,6 +55,22 @@ router.post('/applications', async (req, res) => {
   return res.status(201).json({ applicationId: data, status: 'draft' });
 });
 
+router.patch('/applications/:applicationId', async (req, res) => {
+  if (!supabaseAdmin) return unavailable(res);
+  if (!UUID.test(req.params.applicationId)) return res.status(400).json({ error: 'Invalid application identifier.' });
+  const body = req.body || {};
+  const socialLinks = body.socialLinks && typeof body.socialLinks === 'object' && !Array.isArray(body.socialLinks) ? body.socialLinks : {};
+  const { data, error } = await supabaseAdmin.rpc('update_creator_verification_draft', {
+    p_actor_id: req.user.id, p_application_id: req.params.applicationId,
+    p_applicant_type: body.applicantType, p_display_name: body.displayName,
+    p_legal_name: body.legalName, p_business_name: body.businessName || null,
+    p_country_code: typeof body.countryCode === 'string' ? body.countryCode.toUpperCase() : body.countryCode,
+    p_website_url: body.websiteUrl || null, p_social_links: socialLinks, p_statement: body.statement,
+  });
+  if (error) return fail(res, error, 'Could not update verification application.');
+  return res.json({ updated: data === true });
+});
+
 router.post('/applications/:applicationId/evidence/upload-url', async (req, res) => {
   if (!supabaseAdmin) return unavailable(res);
   const { applicationId } = req.params;
