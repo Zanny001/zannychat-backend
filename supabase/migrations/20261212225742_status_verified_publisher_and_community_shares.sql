@@ -141,17 +141,41 @@ BEGIN
  IF p_actor_id IS NULL OR p_application_id IS NULL OR p_applicant_type NOT IN('individual','business')
  OR p_display_name IS NULL OR char_length(btrim(p_display_name)) NOT BETWEEN 2 AND 100
  OR p_legal_name IS NULL OR char_length(btrim(p_legal_name)) NOT BETWEEN 2 AND 150
- OR COALESCE(p_country_code,'') !~ '^[A-Z]{2}
+ OR COALESCE(p_country_code,'') !~ '^[A-Z]{2}$'
+ OR p_statement IS NULL OR char_length(btrim(p_statement)) NOT BETWEEN 20 AND 1500
+ OR (p_applicant_type='business' AND char_length(btrim(COALESCE(p_business_name,''))) NOT BETWEEN 2 AND 150)
+ OR (p_website_url IS NOT NULL AND (length(p_website_url)>300 OR p_website_url !~ '^https://'))
+ OR jsonb_typeof(COALESCE(p_social_links,'{}'::jsonb))<>'object' THEN
+  RAISE EXCEPTION 'Invalid creator verification application' USING ERRCODE='22023';
+ END IF;
+ UPDATE private.creator_verification_applications SET
+ applicant_type=p_applicant_type,display_name=btrim(p_display_name),legal_name=btrim(p_legal_name),
+ business_name=NULLIF(btrim(COALESCE(p_business_name,'')),''),country_code=p_country_code,
+ website_url=NULLIF(btrim(COALESCE(p_website_url,'')),''),social_links=COALESCE(p_social_links,'{}'::jsonb),
+ statement=btrim(p_statement),updated_at=now()
+ WHERE id=p_application_id AND applicant_id=p_actor_id AND status IN('draft','needs_more_info');
+ IF NOT FOUND THEN RAISE EXCEPTION 'Verification draft not found or no longer editable' USING ERRCODE='P0002'; END IF;
+ INSERT INTO private.creator_verification_audit(application_id,actor_id,action)
+ VALUES(p_application_id,p_actor_id,'application_updated');
+ RETURN true;
+END; $function$;
+
+CREATE OR REPLACE FUNCTION public.submit_creator_verification_application(p_actor_id uuid,p_application_id uuid)
 RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path TO ''
 AS $function$
 DECLARE v_count integer;
 BEGIN
- SELECT count(*) INTO v_count FROM private.creator_verification_evidence e WHERE e.application_id=p_application_id AND e.applicant_id=p_actor_id;
- IF v_count NOT BETWEEN 1 AND 5 THEN RAISE EXCEPTION 'Add between one and five evidence files before submitting' USING ERRCODE='22023'; END IF;
- UPDATE private.creator_verification_applications SET status='submitted',submitted_at=now(),updated_at=now()
+ SELECT count(*) INTO v_count FROM private.creator_verification_evidence e
+ WHERE e.application_id=p_application_id AND e.applicant_id=p_actor_id;
+ IF v_count NOT BETWEEN 1 AND 5 THEN
+  RAISE EXCEPTION 'Add between one and five evidence files before submitting' USING ERRCODE='22023';
+ END IF;
+ UPDATE private.creator_verification_applications
+ SET status='submitted',submitted_at=now(),updated_at=now()
  WHERE id=p_application_id AND applicant_id=p_actor_id AND status IN('draft','needs_more_info');
  IF NOT FOUND THEN RAISE EXCEPTION 'Verification draft not found or already submitted' USING ERRCODE='P0002'; END IF;
- INSERT INTO private.creator_verification_audit(application_id,actor_id,action) VALUES(p_application_id,p_actor_id,'application_submitted');
+ INSERT INTO private.creator_verification_audit(application_id,actor_id,action)
+ VALUES(p_application_id,p_actor_id,'application_submitted');
  RETURN true;
 END; $function$;
 
