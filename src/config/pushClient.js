@@ -83,7 +83,7 @@ async function sendPushToUser(userId, { title, body, data }) {
       data: data || {},
       channelId,
       ...(isCallAlert || isSupportAlert || isStatusAlert ? { priority: 'high' } : {}),
-      ...(isCallAlert ? { collapseId: data.callId || data.groupCallId } : {}),
+      ...(isCallAlert ? { collapseId: data.callId || data.groupCallId } : isStatusAlert ? { collapseId: String(data.statusId || data.type) + ':' + String(data.type || 'status') } : {}),
     };
   });
 
