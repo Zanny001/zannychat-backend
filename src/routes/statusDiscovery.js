@@ -181,8 +181,6 @@ router.get('/feed', async (req, res) => {
     };
   }));
 
-  const last = visible[visible.length - 1];
-  const scannedLast = rows[rows.length - 1];
   const nextCursor = buildNextCursor(rows, visible, limit);
   return res.json({ statuses, nextCursor });
 });
