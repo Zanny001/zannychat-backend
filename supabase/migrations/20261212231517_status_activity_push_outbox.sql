@@ -33,21 +33,21 @@ GRANT SELECT,INSERT,UPDATE ON TABLE public.status_activity_push_outbox TO servic
 CREATE OR REPLACE FUNCTION public.notify_status_activity()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path TO ''
 AS $function$
-DECLARE v_activity_type text; v_actor_id uuid; v_dedupe_key text;
+DECLARE v_activity_type text; v_actor_id uuid; v_source_id uuid; v_dedupe_key text;
 BEGIN
   IF TG_TABLE_NAME='status_replies' THEN
-    v_activity_type:='status_reply'; v_actor_id:=NEW.sender_id;
+    v_activity_type:='status_reply'; v_actor_id:=NEW.sender_id; v_source_id:=NEW.id;
   ELSIF TG_TABLE_NAME='status_reactions' THEN
-    v_activity_type:='status_reaction'; v_actor_id:=NEW.viewer_id;
+    v_activity_type:='status_reaction'; v_actor_id:=NEW.viewer_id; v_source_id:=gen_random_uuid();
   ELSE
     RETURN NEW;
   END IF;
-  IF NEW.status_id IS NULL OR v_actor_id IS NULL OR NEW.id IS NULL THEN RETURN NEW; END IF;
+  IF NEW.status_id IS NULL OR v_actor_id IS NULL OR v_source_id IS NULL THEN RETURN NEW; END IF;
   v_dedupe_key:=NEW.status_id::text||':'||v_actor_id::text||':'||v_activity_type||':'||
     floor(extract(epoch FROM now())/60)::bigint::text;
   INSERT INTO public.status_activity_push_outbox(
     source_table,source_id,status_id,actor_id,activity_type,dedupe_key
-  ) VALUES(TG_TABLE_NAME,NEW.id,NEW.status_id,v_actor_id,v_activity_type,v_dedupe_key)
+  ) VALUES(TG_TABLE_NAME,v_source_id,NEW.status_id,v_actor_id,v_activity_type,v_dedupe_key)
   ON CONFLICT DO NOTHING;
   RETURN NEW;
 END;
