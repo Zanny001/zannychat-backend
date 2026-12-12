@@ -6,7 +6,7 @@ const path = require('node:path');
 const route = fs.readFileSync(path.join(__dirname, '../src/routes/googlePlayWebhook.js'), 'utf8');
 const index = fs.readFileSync(path.join(__dirname, '../src/index.js'), 'utf8');
 const migration = fs.readFileSync(
-  path.join(__dirname, '../supabase/migrations/20261123235000_live_google_play_voided_purchase_risk.sql'),
+  path.join(__dirname, '../supabase/migrations/20261123145400_live_google_play_voided_purchase_risk.sql'),
   'utf8',
 );
 const purchaseRoute = fs.readFileSync(path.join(__dirname, '../src/routes/livePurchases.js'), 'utf8');

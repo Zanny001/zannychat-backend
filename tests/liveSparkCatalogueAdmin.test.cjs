@@ -3,7 +3,7 @@ const path = require('node:path');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const migration = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261124030000_live_spark_catalogue_admin.sql'), 'utf8');
+const migration = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261124070850_live_spark_catalogue_admin.sql'), 'utf8');
 const route = fs.readFileSync(path.join(__dirname, '../src/routes/liveSparkCatalogueAdmin.js'), 'utf8');
 const index = fs.readFileSync(path.join(__dirname, '../src/index.js'), 'utf8');
 const adminAccessDoc = fs.readFileSync(path.join(__dirname, '../docs/LIVE_ECONOMY_ADMIN_ACCESS.md'), 'utf8');

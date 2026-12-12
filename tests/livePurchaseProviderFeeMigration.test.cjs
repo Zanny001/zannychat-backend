@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const migration = fs.readFileSync(
-  path.join(__dirname, '../supabase/migrations/20261123231500_live_spark_purchase_provider_fee.sql'),
+  path.join(__dirname, '../supabase/migrations/20261123143942_live_spark_purchase_provider_fee.sql'),
   'utf8',
 );
 const route = fs.readFileSync(path.join(__dirname, '../src/routes/livePurchases.js'), 'utf8');

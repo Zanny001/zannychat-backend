@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 
 const route = fs.readFileSync(path.join(__dirname, '../src/routes/livePurchases.js'), 'utf8');
 const migration = fs.readFileSync(
-  path.join(__dirname, '../supabase/migrations/20261123162500_apple_provider_fee_settlement.sql'),
+  path.join(__dirname, '../supabase/migrations/20261123162406_apple_provider_fee_settlement.sql'),
   'utf8',
 );
 
