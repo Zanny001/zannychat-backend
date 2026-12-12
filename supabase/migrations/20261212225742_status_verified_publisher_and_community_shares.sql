@@ -228,7 +228,7 @@ BEGIN
  THEN RAISE EXCEPTION 'Enable public Status discovery before sharing to a channel' USING ERRCODE='42501'; END IF;
  SELECT * INTO v_channel FROM public.channels WHERE id=p_channel_id FOR UPDATE;
  IF NOT FOUND OR v_channel.owner_id<>p_actor_id THEN RAISE EXCEPTION 'Only the channel owner can share a Status to this channel' USING ERRCODE='42501'; END IF;
- v_body:=COALESCE(NULLIF(btrim(p_caption),''),NULLIF(btrim(v_status.text),''),'Shared a Status');
+ v_body:=COALESCE(NULLIF(btrim(p_caption),''),'Shared a Status');
  INSERT INTO public.channel_posts(channel_id,author_id,body,status_id) VALUES(p_channel_id,p_actor_id,v_body,p_status_id)
  ON CONFLICT(channel_id,status_id) WHERE status_id IS NOT NULL DO NOTHING RETURNING * INTO v_post;
  IF NOT FOUND THEN SELECT * INTO v_post FROM public.channel_posts WHERE channel_id=p_channel_id AND status_id=p_status_id; END IF;
