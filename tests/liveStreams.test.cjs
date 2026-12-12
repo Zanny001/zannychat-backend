@@ -9,7 +9,7 @@ const route = fs.readFileSync(path.join(__dirname, '../src/routes/liveStreams.js
 const migration = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261110070014_creator_live_streams.sql'), 'utf8');
 const experienceMigration = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261118221000_live_experience_modes.sql'), 'utf8');
 const removalMigration = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261118223000_block_removed_live_participants.sql'), 'utf8');
-const feedbackMigration = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261123111633_live_stream_feedback_20261123090000.sql'), 'utf8');
+const feedbackMigration = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261123090000_live_stream_feedback.sql'), 'utf8');
 
 test('LIVE creator follow, stream start, private invitations and guest decisions send push notifications', () => {
   assert.ok(route.includes("require('../config/pushClient')"));

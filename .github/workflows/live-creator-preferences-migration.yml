@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm_production_apply:
-        description: "Confirm applying only migration 20261119184056_live_creator_preferences.sql"
+        description: "Confirm applying only migration 20261119180000_live_creator_preferences.sql"
         required: true
         type: boolean
         default: false
@@ -77,7 +77,7 @@ jobs:
             gsub(/[`[:space:]]/, "", remote_version)
             if (local_version != "" && remote_version == "") print local_version
           }' | sort)"
-          EXPECTED="20261119184056"
+          EXPECTED="20261119180000"
           if [ "$PENDING" != "$EXPECTED" ]; then
             echo "::error::Refusing production migration: expected exactly $EXPECTED pending."
             printf 'Actual pending migrations:\n%s\n' "$PENDING"
@@ -98,7 +98,7 @@ jobs:
             gsub(/[`[:space:]]/, "", remote_version)
             if (local_version != "" && remote_version == "") print local_version
           }' | sort)"
-          test "$PENDING" = "20261119184056" || { echo "::error::Pending migration set changed; refusing apply."; exit 1; }
+          test "$PENDING" = "20261119180000" || { echo "::error::Pending migration set changed; refusing apply."; exit 1; }
           supabase db push --dry-run --linked
 
       - name: Apply the single reviewed migration
