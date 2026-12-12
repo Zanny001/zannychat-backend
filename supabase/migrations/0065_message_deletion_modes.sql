@@ -18,6 +18,31 @@ CREATE POLICY "Users can read their own message hides"
   ON public.message_hidden_for FOR SELECT TO authenticated
   USING (user_id = (SELECT auth.uid()));
 
+-- The local and production migration histories do not consistently contain
+-- this helper. Define the narrow SECURITY DEFINER predicate here so the
+-- message visibility policy is self-contained on a clean database.
+CREATE SCHEMA IF NOT EXISTS private;
+REVOKE ALL ON SCHEMA private FROM PUBLIC, anon, authenticated;
+GRANT USAGE ON SCHEMA private TO authenticated;
+
+CREATE OR REPLACE FUNCTION private.is_conversation_member(p_conversation_id uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $function$
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.conversation_participants AS cp
+    WHERE cp.conversation_id = p_conversation_id
+      AND cp.user_id = (SELECT auth.uid())
+  );
+$function$;
+
+REVOKE ALL ON FUNCTION private.is_conversation_member(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION private.is_conversation_member(uuid) TO authenticated;
+
 DROP POLICY IF EXISTS "Members can read messages in their conversations" ON public.messages;
 DROP POLICY IF EXISTS "Members can read visible messages in their conversations" ON public.messages;
 CREATE POLICY "Members can read visible messages in their conversations"
