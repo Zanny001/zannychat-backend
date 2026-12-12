@@ -37,7 +37,7 @@ function isMissingPreferenceColumns(error) {
 // accept a ticket but still fail delivery later; callers therefore receive
 // `sent` as accepted-by-Expo, not delivered-to-device.
 async function sendPushToUser(userId, { title, body, data }) {
-  const preferenceColumns = 'expo_push_token,sound_enabled,support_updates_enabled,status_replies_enabled,status_reactions_enabled,quiet_hours_enabled,quiet_hours_start,quiet_hours_end,timezone';
+  const preferenceColumns = 'expo_push_token,sound_enabled,support_updates_enabled,status_replies_enabled,status_reactions_enabled,status_collaboration_invites_enabled,quiet_hours_enabled,quiet_hours_start,quiet_hours_end,timezone';
   let { data: tokenRows, error } = await supabaseAdmin
     .from('push_tokens')
     .select(preferenceColumns)
@@ -46,7 +46,7 @@ async function sendPushToUser(userId, { title, body, data }) {
   // Keep old app/database deployments functional while the preference migration rolls out.
   if (error && isMissingPreferenceColumns(error)) {
     const fallback = await supabaseAdmin.from('push_tokens').select('expo_push_token').eq('user_id', userId);
-    tokenRows = (fallback.data || []).map((row) => ({ ...row, sound_enabled: true, support_updates_enabled: true, status_replies_enabled: true, status_reactions_enabled: true }));
+    tokenRows = (fallback.data || []).map((row) => ({ ...row, sound_enabled: true, support_updates_enabled: true, status_replies_enabled: true, status_reactions_enabled: true, status_collaboration_invites_enabled: true }));
     error = fallback.error;
   }
   if (error) throw error;
@@ -56,11 +56,13 @@ async function sendPushToUser(userId, { title, body, data }) {
   const isSupportAlert = data?.type === 'support_reply';
   const isStatusReply = data?.type === 'status_reply';
   const isStatusReaction = data?.type === 'status_reaction';
-  const isStatusAlert = isStatusReply || isStatusReaction;
+  const isStatusCollaborationInvite = data?.type === 'status_collaboration_invitation';
+  const isStatusAlert = isStatusReply || isStatusReaction || isStatusCollaborationInvite;
   const eligibleRows = tokenRows.filter((row) => Expo.isExpoPushToken(row.expo_push_token)
     && (!isSupportAlert || row.support_updates_enabled !== false)
     && (!isStatusReply || row.status_replies_enabled !== false)
-    && (!isStatusReaction || row.status_reactions_enabled !== false));
+    && (!isStatusReaction || row.status_reactions_enabled !== false)
+    && (!isStatusCollaborationInvite || row.status_collaboration_invites_enabled !== false));
   if (eligibleRows.length === 0) {
     return { sent: 0, failed: 0, noTokens: false, muted: isSupportAlert || isStatusAlert };
   }

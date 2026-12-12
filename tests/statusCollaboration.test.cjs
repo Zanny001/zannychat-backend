@@ -12,6 +12,8 @@ const index = read('src/index.js');
 test('Status collaboration data stays private and audit history is append-only', () => {
   assert.match(migration, /private\.status_collaboration_invites/i);
   assert.match(migration, /private\.status_collaboration_audit/i);
+  assert.match(migration, /private\.status_collaboration_invite_deliveries/i);
+  assert.match(migration, /status_collaboration_invites_enabled boolean not null default true/i);
   assert.match(migration, /enable row level security/i);
   assert.match(migration, /revoke all on table private\.status_collaboration_invites/i);
   assert.match(migration, /to service_role/i);
@@ -25,6 +27,8 @@ test('collaboration grants only accepted invitees visibility without bypassing b
   assert.match(migration, /public\.status_excluded_users/i);
   assert.match(migration, /public\.can_view_status/i);
   assert.match(migration, /list_my_status_collaboration_permissions/i);
+  assert.match(migration, /claim_status_collaboration_invite_deliveries/i);
+  assert.match(migration, /complete_status_collaboration_invite_delivery/i);
 });
 
 test('text editing is scoped to the owner or accepted collaborators with explicit permission', () => {

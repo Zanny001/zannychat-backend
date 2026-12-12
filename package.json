@@ -90,7 +90,7 @@
     "test:per-user-chat-history-visibility": "node --test tests/perUserChatHistoryVisibilityMigration.test.cjs",
     "test:crown-access": "node --test tests/crownAccessInAppInvitations.test.cjs",
     "test:status-push": "node --test tests/statusActivityPushNotifications.test.cjs tests/pushClient.unit.test.cjs",
-    "test:status-discovery": "node --test tests/statusPublicDiscovery.test.cjs tests/statusCollaboration.test.cjs"
+    "test:status-discovery": "node --test tests/statusPublicDiscovery.test.cjs tests/statusCollaboration.test.cjs tests/statusCollaborationInviteDeliveries.test.cjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.45.0",
