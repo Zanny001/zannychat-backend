@@ -64,3 +64,21 @@ test('verification and channel share routes are mounted', () => {
   assert.match(index, /app\.use\('\/creator-verification'/);
   assert.match(index, /app\.use\('\/admin\/creator-verification'/);
 });
+
+test('applicant evidence upload is authenticated, bounded, private and owner-scoped', () => {
+  assert.match(applicantRoute, /router\.use\(requireAuth/);
+  assert.match(applicantRoute, /createSignedUploadUrl/);
+  assert.match(applicantRoute, /application\.application_id === applicationId/);
+  assert.match(applicantRoute, /startsWith\(req\.user\.id/);
+  assert.match(applicantRoute, /10 \* 1024 \* 1024/);
+  assert.match(migration, /p_storage_path !~ \('\^'\|\|p_actor_id::text/);
+  assert.match(migration, /creator_verification_one_active_idx/);
+});
+
+test('verification decisions require dedicated admin permissions and append audit events', () => {
+  assert.match(adminRoute, /requirePlatformPermission\('creator\.verification\.read'\)/);
+  assert.match(adminRoute, /requirePlatformPermission\('creator\.verification\.review'\)/);
+  assert.match(migration, /record_admin_audit_event\([\s\S]*platform\.creator_verification\.review/i);
+  assert.match(migration, /creator_verification_audit_append_only/);
+  assert.match(migration, /do not silently revoke an already-approved publisher badge/i);
+});
