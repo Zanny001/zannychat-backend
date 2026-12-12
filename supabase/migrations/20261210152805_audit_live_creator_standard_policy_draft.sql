@@ -11,7 +11,7 @@ DECLARE
 BEGIN
   -- A clean local replay has no real platform-admin Auth account. Attribute the
   -- audit only when exactly one enabled super-admin also exists in auth.users.
-  SELECT count(*)::integer, min(s.user_id)
+  SELECT count(*)::integer, (array_agg(s.user_id ORDER BY s.user_id))[1]
     INTO v_admin_count, v_admin_id
   FROM private.platform_admin_staff s
   JOIN auth.users u ON u.id = s.user_id
