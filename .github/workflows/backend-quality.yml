@@ -106,6 +106,7 @@ jobs:
           yarn run test:status-video-migration
           yarn run test:status-push
           yarn run test:status-discovery
+          yarn run test:status-verification-community
 
       - name: Run independent administrator authentication tests
         run: |
