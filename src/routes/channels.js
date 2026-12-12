@@ -286,7 +286,7 @@ router.get('/discover/feed', async (req, res) => {
   )));
 
   let query = supabaseAdmin.from('channel_posts')
-    .select('id, channel_id, author_id, body, created_at, is_pinned, channels!inner(title, is_private)')
+    .select('id, channel_id, author_id, body, created_at, is_pinned, status_id, channels!inner(title, is_private)')
     .eq('channels.is_private', false)
     .order('created_at', { ascending: false })
     .order('id', { ascending: false })
@@ -323,6 +323,36 @@ router.get('/discover/feed', async (req, res) => {
   });
   if (statsError) return res.status(500).json({ error: 'Unable to load community feed statistics' });
   const statsByPostId = new Map((stats || []).map((item) => [item.post_id, item]));
+  const statusIds = [...new Set(visiblePosts.map((post) => post.status_id).filter(Boolean))];
+  const statusShareById = new Map();
+  if (statusIds.length) {
+    const now = new Date().toISOString();
+    const { data: statusRows, error: statusError } = await supabaseAdmin.from('status_updates')
+      .select('id,user_id,text,media_kind,media_path,created_at,expires_at')
+      .in('id', statusIds).eq('audience', 'public').is('scheduled_at', null).gt('expires_at', now);
+    if (statusError) return res.status(503).json({ error: 'Unable to verify shared Status content' });
+    const owners = [...new Set((statusRows || []).map((row) => row.user_id))];
+    const { data: preferences, error: preferenceError } = owners.length
+      ? await supabaseAdmin.from('status_discovery_preferences').select('user_id').in('user_id', owners).eq('discoverable', true)
+      : { data: [], error: null };
+    if (preferenceError) return res.status(503).json({ error: 'Unable to verify shared Status privacy' });
+    const discoverable = new Set((preferences || []).map((row) => row.user_id));
+    const eligible = (statusRows || []).filter((row) => discoverable.has(row.user_id));
+    const visibility = await Promise.all(eligible.map(async (row) => {
+      const { data, error: visibilityError } = await supabaseAdmin.rpc('get_status_report_target', { p_status_id: row.id, p_viewer_id: req.user.id });
+      if (visibilityError) return { error: visibilityError };
+      const target = Array.isArray(data) ? data[0] : null;
+      if (target?.owner_id !== row.user_id) return null;
+      let mediaUrl = null;
+      if (isSafeChannelStatusMediaPath(row)) {
+        const { data: signed, error: signedError } = await supabaseAdmin.storage.from('status-media').createSignedUrl(row.media_path, 300);
+        if (!signedError) mediaUrl = signed?.signedUrl || null;
+      }
+      return { id: row.id, text: row.text, mediaKind: row.media_kind, mediaUrl, createdAt: row.created_at, expiresAt: row.expires_at, creatorId: row.user_id };
+    }));
+    if (visibility.some((item) => item?.error)) return res.status(503).json({ error: 'Unable to verify shared Status visibility' });
+    for (const item of visibility.filter(Boolean)) statusShareById.set(item.id, item);
+  }
 
   return res.json({
     posts: visiblePosts.map((post) => {
@@ -332,6 +362,7 @@ router.get('/discover/feed', async (req, res) => {
         channelId: post.channel_id,
         channelTitle: post.channels?.title || 'Community',
         body: post.body,
+        statusShare: post.status_id ? (statusShareById.get(post.status_id) || null) : null,
         created_at: post.created_at,
         is_pinned: Boolean(post.is_pinned),
         reactionCounts: itemStats?.reaction_counts && typeof itemStats.reaction_counts === 'object' ? itemStats.reaction_counts : {},
@@ -358,7 +389,7 @@ router.get('/:channelId/posts', async (req, res) => {
   if (subscriptionError || moderatorError) return res.status(500).json({ error: 'Unable to load channel permissions' });
   const channel = { ...channelRow, subscribed: Boolean(subscription), isModerator: Boolean(subscription && moderator) };
   const pageSize = 100;
-  let query = supabaseAdmin.from('channel_posts').select('id, channel_id, author_id, body, created_at, edited_at, is_pinned').eq('channel_id', channel.id).order('created_at', { ascending: false }).order('id', { ascending: false }).limit(pageSize + 1);
+  let query = supabaseAdmin.from('channel_posts').select('id, channel_id, author_id, body, created_at, edited_at, is_pinned, status_id').eq('channel_id', channel.id).order('created_at', { ascending: false }).order('id', { ascending: false }).limit(pageSize + 1);
   const beforeCreatedAt = typeof req.query.beforeCreatedAt === 'string' ? req.query.beforeCreatedAt : '';
   const beforeId = typeof req.query.beforeId === 'string' ? req.query.beforeId : '';
   if (beforeCreatedAt || beforeId) {
