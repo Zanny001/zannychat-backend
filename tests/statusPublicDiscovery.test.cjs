@@ -36,7 +36,9 @@ test('Public discovery API uses opt-in settings and canonical visibility before 
   assert.ok(route.includes('!mutedOwners.has(row.user_id)'));
   assert.ok(route.includes('createSignedUrl'));
   assert.ok(route.includes("privacy?.profile_visibility === 'everyone'"));
-  assert.ok(route.includes("privacy?.photo_visibility === 'everyone'"));
+  assert.ok(route.includes("privacy?.profile_visibility === 'everyone' && privacy?.photo_visibility === 'everyone'"));
+  assert.ok(route.includes("if (!visible.length) {"));
+  assert.ok(route.includes("rows.length >= limit * 4 && scannedLast"));
   assert.ok(route.includes('function isSafeStatusMediaPath(row)'));
   assert.ok(route.includes('${row.user_id}/${row.id}/photo.${extension}'));
   assert.ok(route.includes('${row.user_id}/${row.id}/video.${extension}'));
