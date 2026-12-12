@@ -5,7 +5,7 @@ const path = require('node:path');
 
 const route = fs.readFileSync(path.join(__dirname, '../src/routes/liveCreatorPayoutReview.js'), 'utf8');
 const migration = fs.readFileSync(
-  path.join(__dirname, '../supabase/migrations/20261124005000_live_creator_payout_review_workflow.sql'),
+  path.join(__dirname, '../supabase/migrations/20261124052731_live_creator_payout_review_workflow_20261124005000.sql'),
   'utf8',
 );
 const index = fs.readFileSync(path.join(__dirname, '../src/index.js'), 'utf8');

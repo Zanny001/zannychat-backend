@@ -3,7 +3,7 @@ const path = require('node:path');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const netMigration = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261123210000_live_provider_fee_net_creator_rewards.sql'), 'utf8');
+const netMigration = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261123121354_live_provider_fee_net_creator_rewards_20261123210000.sql'), 'utf8');
 const migration = fs.readFileSync(
   path.join(__dirname, '../supabase/migrations/20261123180000_live_creator_reward_accrual.sql'),
   'utf8',

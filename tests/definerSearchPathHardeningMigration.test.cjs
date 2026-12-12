@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const migrationPath = path.join(__dirname, '../supabase/migrations/0063_harden_qualified_definer_search_paths.sql');
+const migrationPath = path.join(__dirname, '../supabase/migrations/20261110202304_harden_qualified_definer_search_paths_0063.sql');
 const migration = fs.readFileSync(migrationPath, 'utf8');
 
 test('reviewed SECURITY DEFINER routines are conditionally pinned to an empty search_path', () => {
