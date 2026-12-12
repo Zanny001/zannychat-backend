@@ -19,6 +19,7 @@ const { startLiveEventReminderWorker } = require('./jobs/liveEventReminders');
 const { startLiveEventInviteDeliveryWorker } = require('./jobs/liveEventInviteDeliveries');
 const { startLiveStreamInviteDeliveryWorker } = require('./jobs/liveStreamInviteDeliveries');
 const { startStatusCollaborationInviteDeliveryWorker } = require('./jobs/statusCollaborationInviteDeliveries');
+const { startStatusActivityPushDeliveryWorker } = require('./jobs/statusActivityPushDeliveries');
 const { startLiveStreamTimeoutWarningWorker } = require('./jobs/liveStreamTimeoutWorker');
 const { startLivePayoutReconciliationWorker } = require('./jobs/livePayoutReconciliationWorker');
 const { startLivePkBattleSettlementWorker } = require('./jobs/livePkBattleSettlementWorker');
@@ -400,6 +401,7 @@ if (require.main === module) {
     startLiveReplayWorker();
     startLiveEventReminderWorker();
     startStatusCollaborationInviteDeliveryWorker();
+    startStatusActivityPushDeliveryWorker();
     if (String(process.env.LIVE_EVENT_INVITE_OUTBOX_ENABLED || '').trim().toLowerCase() === 'true') {
       startLiveEventInviteDeliveryWorker();
     }
