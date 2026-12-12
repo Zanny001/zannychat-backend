@@ -80,5 +80,6 @@ test('verification decisions require dedicated admin permissions and append audi
   assert.match(adminRoute, /requirePlatformPermission\('creator\.verification\.review'\)/);
   assert.match(migration, /record_admin_audit_event\([\s\S]*platform\.creator_verification\.review/i);
   assert.match(migration, /creator_verification_audit_append_only/);
-  assert.match(migration, /not silently revoke[\\s\\S]*already-approved publisher badge/i);
+  assert.ok(migration.includes('not silently revoke'));
+  assert.ok(migration.includes('already-approved publisher badge'));
 });
