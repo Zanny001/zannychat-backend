@@ -82,6 +82,7 @@ test('no device tokens and transient provider errors are retried; exhausted deli
 
 test('outbox schema is private to service role, lease-claimed and minute-grouped', () => {
   assert.match(migration, /status_activity_push_outbox/i);
+  assert.match(migration, /TG_TABLE_NAME='status_reactions'[\\s\\S]*v_source_id:=gen_random_uuid\(\)/i);
   assert.match(migration, /for update skip locked/i);
   assert.match(migration, /lease_token/);
   assert.match(migration, /floor\(extract\(epoch from now\(\)\)\/60\)/i);
