@@ -66,7 +66,7 @@ router.post('/applications/:applicationId/evidence/upload-url', async (req, res)
   }
   const { data: applications, error: lookupError } = await supabaseAdmin.rpc('list_my_creator_verification_applications', { p_actor_id: req.user.id });
   if (lookupError) return fail(res, lookupError, 'Could not verify application ownership.');
-  const application = (applications || []).find((item) => item.application_id === applicationId && item.status === 'draft');
+  const application = (applications || []).find((item) => item.application_id === applicationId && ['draft', 'needs_more_info'].includes(item.status));
   if (!application) return res.status(404).json({ error: 'Editable verification draft not found.' });
   if (Number(application.evidence_count || 0) >= 5) return res.status(400).json({ error: 'A maximum of five evidence files is allowed.' });
   const safeName = crypto.randomUUID() + '.' + MIME_EXT[mimeType];
