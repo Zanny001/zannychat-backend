@@ -36,7 +36,7 @@ jobs:
       - name: Apply the full migration history locally
         run: supabase db reset --local --no-seed
 
-      - name: Verify the eight Status migrations are present locally
+      - name: Verify Status migrations and feature foundations are present locally
         shell: bash
         run: |
           set -euo pipefail
@@ -51,6 +51,9 @@ jobs:
             20261211104000
             20261211105000
             20261211110000
+            20261212153628
+            20261212225742
+            20261212231517
           )
           for version in "${expected[@]}"; do
             if ! grep -Fq "$version" <<<"$migration_list"; then
