@@ -118,7 +118,7 @@ BEGIN
  OR p_mime_type NOT IN ('image/jpeg','image/png','application/pdf') OR p_byte_size NOT BETWEEN 1 AND 10485760 THEN
   RAISE EXCEPTION 'Invalid creator verification evidence' USING ERRCODE='22023';
  END IF;
- IF NOT EXISTS(SELECT 1 FROM private.creator_verification_applications a WHERE a.id=p_application_id AND a.applicant_id=p_actor_id AND a.status='draft')
+ IF NOT EXISTS(SELECT 1 FROM private.creator_verification_applications a WHERE a.id=p_application_id AND a.applicant_id=p_actor_id AND a.status IN('draft','needs_more_info'))
  THEN RAISE EXCEPTION 'Verification draft not found' USING ERRCODE='P0002'; END IF;
  IF NOT EXISTS(SELECT 1 FROM storage.objects o WHERE o.bucket_id='creator-verification-evidence' AND o.name=p_storage_path
  AND COALESCE(o.metadata->>'mimetype','')=p_mime_type AND COALESCE((o.metadata->>'size')::bigint,0)=p_byte_size)
@@ -138,7 +138,7 @@ BEGIN
  SELECT count(*) INTO v_count FROM private.creator_verification_evidence e WHERE e.application_id=p_application_id AND e.applicant_id=p_actor_id;
  IF v_count NOT BETWEEN 1 AND 5 THEN RAISE EXCEPTION 'Add between one and five evidence files before submitting' USING ERRCODE='22023'; END IF;
  UPDATE private.creator_verification_applications SET status='submitted',submitted_at=now(),updated_at=now()
- WHERE id=p_application_id AND applicant_id=p_actor_id AND status='draft';
+ WHERE id=p_application_id AND applicant_id=p_actor_id AND status IN('draft','needs_more_info');
  IF NOT FOUND THEN RAISE EXCEPTION 'Verification draft not found or already submitted' USING ERRCODE='P0002'; END IF;
  INSERT INTO private.creator_verification_audit(application_id,actor_id,action) VALUES(p_application_id,p_actor_id,'application_submitted');
  RETURN true;
