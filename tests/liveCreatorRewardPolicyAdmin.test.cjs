@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const route = fs.readFileSync(path.join(__dirname, '../src/routes/liveCreatorRewardPolicy.js'), 'utf8');
-const migration = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261124020000_live_creator_reward_policy_admin.sql'), 'utf8');
+const migration = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261124064825_live_creator_reward_policy_admin.sql'), 'utf8');
 const index = fs.readFileSync(path.join(__dirname, '../src/index.js'), 'utf8');
 
 test('reward policy access is resolved through platform finance RBAC, not a duplicate UUID allowlist', () => {

@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const migration = fs.readFileSync(
-  path.join(__dirname, '../supabase/migrations/20261124001000_live_creator_earnings_reversal_summary.sql'),
+  path.join(__dirname, '../supabase/migrations/20261124003128_live_creator_earnings_reversal_summary.sql'),
   'utf8',
 );
 

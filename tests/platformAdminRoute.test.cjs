@@ -88,7 +88,7 @@ test('user detail endpoint is permission-scoped, audited and exposes only bounde
 });
 
 test('admin account detail never exposes the user-authored profiles.status field', () => {
-  const migration = fs.readFileSync(path.join(root, 'supabase/migrations/20261209162600_remove_profile_status_from_admin_user_detail.sql'), 'utf8');
+  const migration = fs.readFileSync(path.join(root, 'supabase/migrations/20261209163922_remove_profile_status_from_admin_user_detail.sql'), 'utf8');
   assert.match(migration, /drop function if exists public\.get_admin_user_detail/);
   assert.match(migration, /p\.online,p\.created_at/);
   assert.doesNotMatch(migration, /p\.status|status text/);
@@ -105,7 +105,7 @@ test('call diagnostics endpoint reads only aggregated allow-listed telemetry and
 
 test('client diagnostics persistence stores only redacted, allow-listed error metadata without user identity', () => {
   const source = fs.readFileSync(require.resolve('../src/routes/clientDiagnostics.js'), 'utf8');
-  const migration = fs.readFileSync(require.resolve('../supabase/migrations/20261209165000_platform_client_diagnostic_telemetry.sql'), 'utf8');
+  const migration = fs.readFileSync(require.resolve('../supabase/migrations/20261209164956_platform_client_diagnostic_telemetry.sql'), 'utf8');
   assert.match(source, /safeDiagnosticText/);
   assert.match(source, /record_client_diagnostic_event/);
   assert.match(source, /persisted/);
@@ -128,7 +128,7 @@ test('support admin APIs enforce scoped permissions, audit reads and require rea
 
 test('user support routes scope cases to authenticated actor and hide internal notes', () => {
   const source = fs.readFileSync(require.resolve('../src/routes/support.js'), 'utf8');
-  const migration = fs.readFileSync(require.resolve('../supabase/migrations/20261209165500_platform_support_case_management.sql'), 'utf8');
+  const migration = fs.readFileSync(require.resolve('../supabase/migrations/20261209165638_platform_support_case_management.sql'), 'utf8');
   assert.match(source, /router\.use\(requireAuth/);
   assert.match(source, /p_user_id: req\.user\.id/);
   assert.match(source, /create_support_case/);
@@ -145,7 +145,7 @@ test('support assignee directory is limited to enabled support staff and audited
   assert.match(route, /router\.get\('\/support\/assignees', requirePlatformPermission\('support\.manage'\)/);
   assert.match(route, /list_support_assignees/);
   assert.match(route, /platform\.support\.assignees\.read/);
-  const migration = fs.readFileSync(require.resolve('../supabase/migrations/20261209165600_support_assignee_directory.sql'), 'utf8');
+  const migration = fs.readFileSync(require.resolve('../supabase/migrations/20261209165926_support_assignee_directory.sql'), 'utf8');
   assert.match(migration, /s\.enabled=true/);
   assert.match(migration, /'support_agent','super_admin'/);
   assert.match(migration, /SECURITY INVOKER/i);
@@ -155,7 +155,7 @@ test('support assignee directory is limited to enabled support staff and audited
 test('support case detail includes the private lifecycle timeline for authorized staff', () => {
   assert.match(route, /list_admin_support_events/);
   assert.match(route, /eventCount/);
-  const migration = fs.readFileSync(require.resolve('../supabase/migrations/20261209165700_support_case_timeline.sql'), 'utf8');
+  const migration = fs.readFileSync(require.resolve('../supabase/migrations/20261209170728_support_case_timeline.sql'), 'utf8');
   assert.match(migration, /private\.platform_support_events/);
   assert.match(migration, /e\.case_id=p_case_id/);
   assert.match(migration, /SECURITY INVOKER/i);
@@ -163,7 +163,7 @@ test('support case detail includes the private lifecycle timeline for authorized
 });
 
 test('support message authors can be removed without blocking retained case-history cleanup', () => {
-  const migration = fs.readFileSync(require.resolve('../supabase/migrations/20261209165800_support_message_author_retention.sql'), 'utf8');
+  const migration = fs.readFileSync(require.resolve('../supabase/migrations/20261209171425_support_message_author_retention.sql'), 'utf8');
   assert.match(migration, /alter column author_id drop not null/);
   assert.match(migration, /foreign key \(author_id\) references auth\.users\(id\) on delete set null/);
 });
@@ -172,7 +172,7 @@ test('support metrics are permission-gated, audited and report actual response/r
   assert.match(route, /router\.get\('\/support\/metrics', requirePlatformPermission\('support\.read'\)/);
   assert.match(route, /list_admin_support_metrics/);
   assert.match(route, /platform\.support\.metrics\.read/);
-  const migration = fs.readFileSync(require.resolve('../supabase/migrations/20261209165900_support_response_metrics.sql'), 'utf8');
+  const migration = fs.readFileSync(require.resolve('../supabase/migrations/20261209171612_support_response_metrics.sql'), 'utf8');
   assert.match(migration, /first_staff_response_at/);
   assert.match(migration, /median_first_response_minutes/);
   assert.match(migration, /median_resolution_minutes/);
@@ -203,7 +203,7 @@ test('LIVE participant moderation is permission-gated, reason-required, audited 
   assert.match(route, /canRequestToRejoin: true/);
   assert.match(route, /sendPushToUser/);
   assert.match(route, /reason.length < 5/);
-  const migration = fs.readFileSync(require.resolve('../supabase/migrations/20261209170100_live_participant_admin_moderation.sql'), 'utf8');
+  const migration = fs.readFileSync(require.resolve('../supabase/migrations/20261209172718_live_participant_admin_moderation.sql'), 'utf8');
   assert.match(migration, /live\.participants\.moderate/);
   assert.match(migration, /trust_safety/);
 });

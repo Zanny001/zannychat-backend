@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const migration = fs.readFileSync(
-  path.join(__dirname, '../supabase/migrations/20261123213000_live_gift_append_only_reward_rule_fix.sql'),
+  path.join(__dirname, '../supabase/migrations/20261123212816_live_gift_append_only_reward_rule_fix.sql'),
   'utf8',
 );
 
