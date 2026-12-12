@@ -26,6 +26,28 @@ CREATE INDEX IF NOT EXISTS status_collaboration_invites_collaborator_state_idx
 CREATE INDEX IF NOT EXISTS status_collaboration_invites_owner_status_idx
   ON private.status_collaboration_invites (owner_id, status_id, created_at DESC);
 
+ALTER TABLE public.push_tokens
+  ADD COLUMN IF NOT EXISTS status_collaboration_invites_enabled boolean NOT NULL DEFAULT true;
+
+CREATE TABLE IF NOT EXISTS private.status_collaboration_invite_deliveries (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  invite_id uuid NOT NULL REFERENCES private.status_collaboration_invites(id) ON DELETE CASCADE,
+  recipient_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  status text NOT NULL DEFAULT 'pending'
+    CHECK (status IN ('pending', 'sending', 'sent', 'failed', 'expired')),
+  attempts integer NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+  next_attempt_at timestamptz NOT NULL DEFAULT now(),
+  claimed_at timestamptz,
+  sent_at timestamptz,
+  last_error text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT status_collaboration_invite_deliveries_invite_key UNIQUE (invite_id)
+);
+
+CREATE INDEX IF NOT EXISTS status_collaboration_invite_deliveries_claim_idx
+  ON private.status_collaboration_invite_deliveries (status, next_attempt_at, created_at);
+
 CREATE TABLE IF NOT EXISTS private.status_collaboration_audit (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   invite_id uuid,
@@ -44,9 +66,10 @@ CREATE INDEX IF NOT EXISTS status_collaboration_audit_status_created_idx
 
 ALTER TABLE private.status_collaboration_invites ENABLE ROW LEVEL SECURITY;
 ALTER TABLE private.status_collaboration_audit ENABLE ROW LEVEL SECURITY;
-REVOKE ALL ON TABLE private.status_collaboration_invites, private.status_collaboration_audit
+ALTER TABLE private.status_collaboration_invite_deliveries ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE private.status_collaboration_invites, private.status_collaboration_audit, private.status_collaboration_invite_deliveries
   FROM PUBLIC, anon, authenticated;
-GRANT ALL ON TABLE private.status_collaboration_invites, private.status_collaboration_audit
+GRANT ALL ON TABLE private.status_collaboration_invites, private.status_collaboration_audit, private.status_collaboration_invite_deliveries
   TO service_role;
 GRANT USAGE ON SCHEMA private TO service_role;
 
@@ -127,6 +150,17 @@ BEGIN
     v_invite.id, p_status_id, p_owner_id, 'invite_created',
     pg_catalog.jsonb_build_object('canEditText', v_invite.can_edit_text)
   );
+
+  INSERT INTO private.status_collaboration_invite_deliveries (invite_id, recipient_id)
+  VALUES (v_invite.id, v_invite.collaborator_id)
+  ON CONFLICT (invite_id) DO UPDATE
+    SET status = 'pending',
+        attempts = 0,
+        next_attempt_at = pg_catalog.now(),
+        claimed_at = NULL,
+        sent_at = NULL,
+        last_error = NULL,
+        updated_at = pg_catalog.now();
 
   RETURN pg_catalog.jsonb_build_object(
     'inviteId', v_invite.id,
@@ -236,6 +270,66 @@ BEGIN
     'state', v_invite.state,
     'revokedAt', v_invite.revoked_at
   );
+END;
+$function$;
+
+
+CREATE OR REPLACE FUNCTION public.claim_status_collaboration_invite_deliveries(
+  p_limit integer DEFAULT 50
+)
+RETURNS TABLE (
+  delivery_id uuid,
+  invite_id uuid,
+  status_id uuid,
+  owner_id uuid,
+  recipient_id uuid,
+  attempts integer
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO ''
+AS $function$
+BEGIN
+  UPDATE private.status_collaboration_invite_deliveries d
+  SET status = 'expired',
+      claimed_at = NULL,
+      updated_at = pg_catalog.now(),
+      last_error = 'Invitation is no longer pending or its Status has expired.'
+  FROM private.status_collaboration_invites i
+  LEFT JOIN public.status_updates s ON s.id = i.status_id
+  WHERE d.invite_id = i.id
+    AND d.status IN ('pending', 'failed')
+    AND (i.state <> 'pending' OR s.id IS NULL OR s.expires_at <= pg_catalog.now());
+
+  RETURN QUERY
+  WITH candidates AS (
+    SELECT d.id
+    FROM private.status_collaboration_invite_deliveries d
+    JOIN private.status_collaboration_invites i ON i.id = d.invite_id
+    JOIN public.status_updates s ON s.id = i.status_id
+    WHERE i.state = 'pending'
+      AND s.expires_at > pg_catalog.now()
+      AND (
+        (d.status IN ('pending', 'failed') AND d.next_attempt_at <= pg_catalog.now())
+        OR (d.status = 'sending' AND d.claimed_at < pg_catalog.now() - interval '5 minutes')
+      )
+    ORDER BY d.next_attempt_at, d.created_at
+    FOR UPDATE OF d SKIP LOCKED
+    LIMIT GREATEST(1, LEAST(COALESCE(p_limit, 50), 100))
+  ),
+  claimed AS (
+    UPDATE private.status_collaboration_invite_deliveries d
+    SET status = 'sending',
+        attempts = d.attempts + 1,
+        claimed_at = pg_catalog.now(),
+        updated_at = pg_catalog.now()
+    FROM candidates c
+    WHERE d.id = c.id
+    RETURNING d.id, d.invite_id, d.recipient_id, d.attempts
+  )
+  SELECT c.id, c.invite_id, i.status_id, i.owner_id, c.recipient_id, c.attempts
+  FROM claimed c
+  JOIN private.status_collaboration_invites i ON i.id = c.invite_id;
 END;
 $function$;
 
@@ -451,6 +545,8 @@ REVOKE ALL ON FUNCTION public.revoke_status_collaboration_invite(uuid, uuid)
   FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.list_status_collaboration_invites(uuid)
   FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.claim_status_collaboration_invite_deliveries(integer)
+  FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.list_my_status_collaboration_permissions()
   FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.update_collaborative_status_text(uuid, uuid, text)
@@ -466,6 +562,8 @@ GRANT EXECUTE ON FUNCTION public.revoke_status_collaboration_invite(uuid, uuid)
   TO service_role;
 GRANT EXECUTE ON FUNCTION public.list_status_collaboration_invites(uuid)
   TO service_role;
+GRANT EXECUTE ON FUNCTION public.claim_status_collaboration_invite_deliveries(integer)
+  TO service_role;
 GRANT EXECUTE ON FUNCTION public.list_my_status_collaboration_permissions()
   TO authenticated;
 GRANT EXECUTE ON FUNCTION public.update_collaborative_status_text(uuid, uuid, text)
@@ -477,5 +575,7 @@ COMMENT ON TABLE private.status_collaboration_invites IS
   'Owner-approved invitations to co-author one active Status, with scoped text-edit permission.';
 COMMENT ON TABLE private.status_collaboration_audit IS
   'Append-only audit history for Status collaboration invitations, decisions, revocations and edits.';
+COMMENT ON TABLE private.status_collaboration_invite_deliveries IS
+  'Durable, retryable push-delivery outbox for Status collaboration invitations.';
 
 COMMIT;
