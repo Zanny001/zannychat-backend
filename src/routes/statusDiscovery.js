@@ -25,6 +25,20 @@ function isSafeStatusMediaPath(row) {
   return false;
 }
 
+function buildNextCursor(rows, visible, limit) {
+  if (visible.length === limit) {
+    const lastVisible = visible[visible.length - 1];
+    return lastVisible ? `${lastVisible.created_at}|${lastVisible.id}` : null;
+  }
+  const scannedLast = rows[rows.length - 1];
+  return rows.length >= limit * 4 && scannedLast
+    ? `${scannedLast.created_at}|${scannedLast.id}` : null;
+}
+
+function isPublicAvatarVisible(privacy) {
+  return privacy?.profile_visibility === 'everyone' && privacy?.photo_visibility === 'everyone';
+}
+
 function unavailable(res) {
   return res.status(503).json({ error: 'Public Status discovery is not available yet' });
 }
@@ -128,10 +142,7 @@ router.get('/feed', async (req, res) => {
   }
   const visible = visibility.filter(Boolean).slice(0, limit);
   if (!visible.length) {
-    const scannedLast = rows[rows.length - 1];
-    const nextCursor = rows.length >= limit * 4 && scannedLast
-      ? `${scannedLast.created_at}|${scannedLast.id}` : null;
-    return res.json({ statuses: [], nextCursor });
+    return res.json({ statuses: [], nextCursor: buildNextCursor(rows, visible, limit) });
   }
 
   const visibleOwnerIds = [...new Set(visible.map((row) => row.user_id))];
@@ -165,18 +176,16 @@ router.get('/feed', async (req, res) => {
       creator: {
         id: row.user_id,
         name: privacy?.profile_visibility === 'everyone' ? (profile?.name || 'ZannyChat creator') : 'ZannyChat creator',
-        avatarUrl: privacy?.profile_visibility === 'everyone' && privacy?.photo_visibility === 'everyone'
-          ? (profile?.avatar_url || null) : null,
+        avatarUrl: isPublicAvatarVisible(privacy) ? (profile?.avatar_url || null) : null,
       },
     };
   }));
 
   const last = visible[visible.length - 1];
   const scannedLast = rows[rows.length - 1];
-  const nextCursor = visible.length === limit
-    ? `${last.created_at}|${last.id}`
-    : rows.length >= limit * 4 && scannedLast ? `${scannedLast.created_at}|${scannedLast.id}` : null;
+  const nextCursor = buildNextCursor(rows, visible, limit);
   return res.json({ statuses, nextCursor });
 });
 
 module.exports = router;
+module.exports._test = { buildNextCursor, isPublicAvatarVisible };
