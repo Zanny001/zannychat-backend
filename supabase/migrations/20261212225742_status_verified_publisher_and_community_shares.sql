@@ -145,11 +145,11 @@ BEGIN
 END; $function$;
 
 CREATE OR REPLACE FUNCTION public.list_my_creator_verification_applications(p_actor_id uuid)
-RETURNS TABLE(application_id uuid,applicant_type text,display_name text,business_name text,country_code text,status text,reviewer_notes text,submitted_at timestamptz,reviewed_at timestamptz,evidence_count bigint)
+RETURNS TABLE(application_id uuid,applicant_type text,display_name text,legal_name text,business_name text,country_code text,website_url text,social_links jsonb,statement text,status text,reviewer_notes text,submitted_at timestamptz,reviewed_at timestamptz,created_at timestamptz,evidence_count bigint)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO ''
 AS $function$
- SELECT a.id,a.applicant_type,a.display_name,a.business_name,a.country_code,a.status,
- CASE WHEN a.status IN('needs_more_info','rejected') THEN a.reviewer_notes ELSE NULL END,a.submitted_at,a.reviewed_at,
+ SELECT a.id,a.applicant_type,a.display_name,a.legal_name,a.business_name,a.country_code,a.website_url,a.social_links,a.statement,a.status,
+ CASE WHEN a.status IN('needs_more_info','rejected') THEN a.reviewer_notes ELSE NULL END,a.submitted_at,a.reviewed_at,a.created_at,
  (SELECT count(*) FROM private.creator_verification_evidence e WHERE e.application_id=a.id)
  FROM private.creator_verification_applications a WHERE a.applicant_id=p_actor_id ORDER BY a.created_at DESC LIMIT 20;
 $function$;
@@ -163,6 +163,17 @@ AS $function$
  FROM private.creator_verification_applications a
  WHERE a.status IN('submitted','in_review','needs_more_info','approved','rejected') AND (p_status IS NULL OR a.status=p_status)
  ORDER BY a.submitted_at NULLS LAST,a.created_at LIMIT LEAST(GREATEST(COALESCE(p_limit,25),1),50) OFFSET LEAST(GREATEST(COALESCE(p_offset,0),0),10000);
+$function$;
+
+CREATE OR REPLACE FUNCTION public.list_creator_verification_evidence(p_application_id uuid)
+RETURNS TABLE(evidence_id uuid,evidence_kind text,storage_path text,mime_type text,byte_size bigint,created_at timestamptz)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO ''
+AS $function$
+ SELECT e.id,e.evidence_kind,e.storage_path,e.mime_type,e.byte_size,e.created_at
+ FROM private.creator_verification_evidence e
+ WHERE e.application_id=p_application_id
+ ORDER BY e.created_at
+ LIMIT 5;
 $function$;
 
 CREATE OR REPLACE FUNCTION public.review_creator_verification_application(p_actor_id uuid,p_application_id uuid,p_decision text,p_reason text,p_reviewer_notes text DEFAULT NULL)
@@ -230,6 +241,7 @@ REVOKE ALL ON FUNCTION public.add_creator_verification_evidence(uuid,uuid,text,t
 REVOKE ALL ON FUNCTION public.submit_creator_verification_application(uuid,uuid) FROM PUBLIC,anon,authenticated;
 REVOKE ALL ON FUNCTION public.list_my_creator_verification_applications(uuid) FROM PUBLIC,anon,authenticated;
 REVOKE ALL ON FUNCTION public.list_admin_creator_verification_applications(text,integer,integer) FROM PUBLIC,anon,authenticated;
+REVOKE ALL ON FUNCTION public.list_creator_verification_evidence(uuid) FROM PUBLIC,anon,authenticated;
 REVOKE ALL ON FUNCTION public.review_creator_verification_application(uuid,uuid,text,text,text) FROM PUBLIC,anon,authenticated;
 REVOKE ALL ON FUNCTION public.create_status_channel_share(uuid,uuid,uuid,text) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.create_creator_verification_draft(uuid,text,text,text,text,text,text,jsonb,text) TO service_role;
@@ -237,6 +249,7 @@ GRANT EXECUTE ON FUNCTION public.add_creator_verification_evidence(uuid,uuid,tex
 GRANT EXECUTE ON FUNCTION public.submit_creator_verification_application(uuid,uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.list_my_creator_verification_applications(uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.list_admin_creator_verification_applications(text,integer,integer) TO service_role;
+GRANT EXECUTE ON FUNCTION public.list_creator_verification_evidence(uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.review_creator_verification_application(uuid,uuid,text,text,text) TO service_role;
 GRANT EXECUTE ON FUNCTION public.create_status_channel_share(uuid,uuid,uuid,text) TO service_role;
 
