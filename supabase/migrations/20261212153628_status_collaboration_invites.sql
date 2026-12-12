@@ -311,7 +311,7 @@ BEGIN
       AND s.expires_at > pg_catalog.now()
       AND (
         (d.status IN ('pending', 'failed') AND d.next_attempt_at <= pg_catalog.now())
-        OR (d.status = 'sending' AND d.claimed_at < pg_catalog.now() - interval '5 minutes')
+        OR (d.status = 'sending' AND (d.claimed_at IS NULL OR d.claimed_at < pg_catalog.now() - interval '5 minutes'))
       )
     ORDER BY d.next_attempt_at, d.created_at
     FOR UPDATE OF d SKIP LOCKED
@@ -330,6 +330,41 @@ BEGIN
   SELECT c.id, c.invite_id, i.status_id, i.owner_id, c.recipient_id, c.attempts
   FROM claimed c
   JOIN private.status_collaboration_invites i ON i.id = c.invite_id;
+END;
+$function$;
+
+
+CREATE OR REPLACE FUNCTION public.complete_status_collaboration_invite_delivery(
+  p_delivery_id uuid,
+  p_status text,
+  p_last_error text DEFAULT NULL,
+  p_next_attempt_at timestamptz DEFAULT NULL,
+  p_sent_at timestamptz DEFAULT NULL
+)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO ''
+AS $function$
+BEGIN
+  IF p_delivery_id IS NULL OR p_status NOT IN ('sent', 'failed', 'expired') THEN
+    RAISE EXCEPTION 'Invalid Status collaboration delivery result' USING ERRCODE = '22023';
+  END IF;
+
+  UPDATE private.status_collaboration_invite_deliveries d
+  SET status = p_status,
+      sent_at = CASE WHEN p_status = 'sent' THEN COALESCE(p_sent_at, pg_catalog.now()) ELSE NULL END,
+      next_attempt_at = COALESCE(p_next_attempt_at, pg_catalog.now()),
+      claimed_at = NULL,
+      last_error = CASE
+        WHEN p_status = 'sent' THEN NULL
+        ELSE pg_catalog.left(COALESCE(p_last_error, 'Status collaboration push delivery failed'), 300)
+      END,
+      updated_at = pg_catalog.now()
+  WHERE d.id = p_delivery_id
+    AND d.status = 'sending';
+
+  RETURN FOUND;
 END;
 $function$;
 
@@ -547,6 +582,8 @@ REVOKE ALL ON FUNCTION public.list_status_collaboration_invites(uuid)
   FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.claim_status_collaboration_invite_deliveries(integer)
   FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.complete_status_collaboration_invite_delivery(uuid, text, text, timestamptz, timestamptz)
+  FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.list_my_status_collaboration_permissions()
   FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.update_collaborative_status_text(uuid, uuid, text)
@@ -563,6 +600,8 @@ GRANT EXECUTE ON FUNCTION public.revoke_status_collaboration_invite(uuid, uuid)
 GRANT EXECUTE ON FUNCTION public.list_status_collaboration_invites(uuid)
   TO service_role;
 GRANT EXECUTE ON FUNCTION public.claim_status_collaboration_invite_deliveries(integer)
+  TO service_role;
+GRANT EXECUTE ON FUNCTION public.complete_status_collaboration_invite_delivery(uuid, text, text, timestamptz, timestamptz)
   TO service_role;
 GRANT EXECUTE ON FUNCTION public.list_my_status_collaboration_permissions()
   TO authenticated;
