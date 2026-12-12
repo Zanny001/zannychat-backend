@@ -1,0 +1,64 @@
+name: Status migrations — zero-cost local validation
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "supabase/migrations/**"
+      - "supabase/config.toml"
+      - ".github/workflows/status-local-migrations.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: status-local-migrations-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  local-migration-validation:
+    name: Apply complete migration history to disposable local Supabase
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Supabase CLI
+        uses: supabase/setup-cli@v3
+        with:
+          version: v2.stable
+
+      - name: Start disposable local Supabase stack
+        run: supabase start
+
+      - name: Apply the full migration history locally
+        run: supabase db reset --local --no-seed
+
+      - name: Verify the eight Status migrations are present locally
+        shell: bash
+        run: |
+          set -euo pipefail
+          migration_list="$(supabase migration list --local)"
+          printf '%s\n' "$migration_list"
+          expected=(
+            20261211095000
+            20261211100000
+            20261211101000
+            20261211102000
+            20261211103000
+            20261211104000
+            20261211105000
+            20261211110000
+          )
+          for version in "${expected[@]}"; do
+            if ! grep -Fq "$version" <<<"$migration_list"; then
+              echo "::error::Migration $version was not recorded in the local database."
+              exit 1
+            fi
+          done
+
+      - name: Stop disposable local Supabase stack
+        if: always()
+        run: supabase stop --no-backup

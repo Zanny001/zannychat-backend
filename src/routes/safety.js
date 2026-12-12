@@ -102,7 +102,7 @@ router.get('/blocked', async (req, res) => {
   });
 });
 
-// POST /safety/report { "reportedUserId": "<uuid>", "messageId"?: "<uuid>", "reason"?: "..." }
+// POST /safety/report { "reportedUserId"?: "<uuid>", "messageId"?: "<uuid>", "statusId"?: "<uuid>", "reason"?: "..." }
 // Stored for review — there is no automated moderation pipeline behind
 // this yet (that's a real roadmap item, not a stub this endpoint
 // pretends to call), so the response is honest about "received", not
@@ -110,20 +110,48 @@ router.get('/blocked', async (req, res) => {
 router.post('/report', async (req, res) => {
   if (!requireConfigured(res)) return;
 
-  const { reportedUserId, messageId, reason } = req.body || {};
-  if (!reportedUserId) return res.status(400).json({ error: 'reportedUserId is required' });
-  if (!isUuid(reportedUserId)) return res.status(400).json({ error: 'reportedUserId must be a valid UUID' });
+  const { reportedUserId, messageId, statusId, reason } = req.body || {};
+  if (!reportedUserId && !statusId) {
+    return res.status(400).json({ error: 'reportedUserId or statusId is required' });
+  }
+  if (reportedUserId && !isUuid(reportedUserId)) return res.status(400).json({ error: 'reportedUserId must be a valid UUID' });
   if (messageId != null && !isUuid(messageId)) return res.status(400).json({ error: 'messageId must be a valid UUID' });
-  if (reportedUserId === req.user.id) return res.status(400).json({ error: 'You cannot report yourself' });
-  if (reason && typeof reason === 'string' && reason.length > 1000) {
+  if (statusId != null && !isUuid(statusId)) return res.status(400).json({ error: 'statusId must be a valid UUID' });
+  if (reason != null && typeof reason !== 'string') return res.status(400).json({ error: 'reason must be text' });
+  if (typeof reason === 'string' && reason.length > 1000) {
     return res.status(400).json({ error: 'reason is limited to 1000 characters' });
   }
 
+  let resolvedReportedUserId = reportedUserId || null;
+  if (statusId) {
+    // requireAuth has already verified the bearer token and derived req.user.id.
+    // This server-only RPC applies the canonical can_view_status rule for that
+    // verified identity before the service-role report insert.
+    const { data: visibleTargets, error: statusError } = await supabaseAdmin.rpc('get_status_report_target', {
+      p_status_id: statusId,
+      p_viewer_id: req.user.id,
+    });
+
+    if (statusError) {
+      console.error('[safety] status report visibility check failed:', statusError.message);
+      return res.status(500).json({ error: 'Unable to complete safety request' });
+    }
+    const status = Array.isArray(visibleTargets) ? visibleTargets[0] : null;
+    if (!status?.owner_id) return res.status(404).json({ error: 'Status not found or no longer available' });
+    if (resolvedReportedUserId && resolvedReportedUserId !== status.owner_id) {
+      return res.status(400).json({ error: 'reportedUserId does not match the status owner' });
+    }
+    resolvedReportedUserId = status.owner_id;
+  }
+
+  if (resolvedReportedUserId === req.user.id) return res.status(400).json({ error: 'You cannot report yourself' });
+
   const { error } = await supabaseAdmin.from('reports').insert({
     reporter_id: req.user.id,
-    reported_user_id: reportedUserId,
+    reported_user_id: resolvedReportedUserId,
     message_id: messageId || null,
-    reason: typeof reason === 'string' ? reason : '',
+    status_id: statusId || null,
+    reason: typeof reason === 'string' ? reason.trim() : '',
   });
 
   if (error) {

@@ -15,6 +15,9 @@
     "test:route-error-disclosure": "node --test tests/routeErrorDisclosure.test.cjs",
     "test:removed-wallet-feature": "node --test tests/removedWalletFeature.test.cjs",
     "test:status-updates-migration": "node --test tests/statusUpdatesMigration.test.cjs",
+    "test:status-reports": "node --test tests/statusReportsMigration.test.cjs tests/statusReportVisibilityRpcMigration.test.cjs tests/adminStatusReportContextMigration.test.cjs",
+    "test:status-circles": "node --test tests/statusAudienceCirclesMigration.test.cjs",
+    "test:status-scheduling": "node --test tests/scheduledStatusesMigration.test.cjs tests/scheduledStatusesRoute.test.cjs tests/scheduledStatusesWorker.test.cjs tests/statusProductionMigrationWorkflow.test.cjs tests/statusArchiveHighlightsMigration.test.cjs tests/statusArchiveRoute.test.cjs tests/statusArchiveRetention.test.cjs",
     "test:polls-migration": "node --test tests/pollsMigration.test.cjs",
     "test:events-migration": "node --test tests/eventsMigration.test.cjs",
     "test:group-admin-migration": "node --test tests/groupAdministrationMigration.test.cjs",
@@ -51,7 +54,7 @@
     "test:chat-directory-rpcs": "node --test tests/chatDirectoryReadCursorsMigration.test.cjs",
     "test:database-hardening": "node --test tests/databaseHardeningMigrations.test.cjs tests/definerSearchPathHardeningMigration.test.cjs tests/securityDefinerInventoryAudit.test.cjs tests/supportStorageGuardHardening.test.cjs",
     "test:contact-directory-privacy": "node --test tests/contactDirectorySharedConversationPrivacy.test.cjs",
-    "test:migration-reconciliation": "node --test tests/messageDeletionModesMigration.test.cjs tests/messageRetractionPayloadMigration.test.cjs tests/profileDirectoryPrivacyMigration.test.cjs tests/chatDirectoryReadCursorsMigration.test.cjs tests/contactDirectorySharedConversationPrivacy.test.cjs tests/legacyMigrationCollision.test.cjs tests/migrationVersionUniqueness.test.cjs tests/usernameDiscoveryMigrations.test.cjs tests/profileReadPrivacyHardeningMigration.test.cjs tests/liveReplayStorageQuotaMigration.test.cjs tests/liveReplayWorkerMount.test.cjs tests/liveReplayRoutes.test.cjs tests/livekitEgress.test.cjs tests/publicProfileSearchRateLimitMigration.test.cjs tests/contactDirectoryRpcAmbiguityMigration.test.cjs tests/messageInsertIntegrityMigration.test.cjs tests/callSignalTimestampIntegrityMigration.test.cjs tests/userActivityTimestampIntegrityMigration.test.cjs tests/userActivityTimestampDispatchMigration.test.cjs",
+    "test:migration-reconciliation": "node --test tests/authSessionInventoryMigration.test.cjs tests/conversationParticipantsRealtimeMigration.test.cjs tests/messageDeletionModesMigration.test.cjs tests/messageRetractionPayloadMigration.test.cjs tests/profileDirectoryPrivacyMigration.test.cjs tests/chatDirectoryReadCursorsMigration.test.cjs tests/contactDirectorySharedConversationPrivacy.test.cjs tests/legacyMigrationCollision.test.cjs tests/migrationVersionUniqueness.test.cjs tests/usernameDiscoveryMigrations.test.cjs tests/profileReadPrivacyHardeningMigration.test.cjs tests/liveReplayStorageQuotaMigration.test.cjs tests/liveReplayWorkerMount.test.cjs tests/liveReplayRoutes.test.cjs tests/livekitEgress.test.cjs tests/publicProfileSearchRateLimitMigration.test.cjs tests/contactDirectoryRpcAmbiguityMigration.test.cjs tests/messageInsertIntegrityMigration.test.cjs tests/callSignalTimestampIntegrityMigration.test.cjs tests/userActivityTimestampIntegrityMigration.test.cjs tests/userActivityTimestampDispatchMigration.test.cjs",
     "test:profile-status-call-history": "node --test tests/profileStatusCallHistoryMigration.test.cjs",
     "test:group-calls": "node --test tests/groupCalls.test.cjs tests/callInvitePrivacy.unit.test.cjs tests/callConferenceUpgrade.test.cjs tests/callConferenceMediaModeMigration.test.cjs tests/mediaParticipantHeartbeatCleanup.test.cjs tests/mediaHeartbeatOptInMigration.test.cjs",
     "test:live-gifts": "node --test tests/liveGifts.test.cjs",
@@ -66,7 +69,7 @@
     "test:observability": "node --test tests/requestObservability.test.cjs",
     "test:live-replay": "node --test tests/liveReplayStorageQuotaMigration.test.cjs tests/livekitEgress.test.cjs tests/liveReplayWorkerMount.test.cjs tests/liveReplayRoutes.test.cjs tests/liveReplayNotificationDedupe.test.cjs tests/liveHistoryDeletion.test.cjs tests/liveReplayFinalizer.behavior.test.cjs",
     "test:history-deletion": "node --test tests/liveHistoryDeletion.test.cjs tests/callHistoryDeletion.test.cjs",
-    "test:ai-input-validation": "node --test tests/aiInputValidation.test.cjs",
+    "test:ai-input-validation": "node --test tests/aiInputValidation.test.cjs tests/statusCaptionAiRoute.test.cjs",
     "test:chat-media-upload-limit": "node --test tests/chatMediaUploadSizeLimitMigration.test.cjs tests/chatMediaSafeMimeTypesMigration.test.cjs tests/chatMediaExtensionGuardCorrection.test.cjs",
     "test:account-storage-cleanup": "node --test tests/accountStorageCleanupQueueMigration.test.cjs tests/accountStorageCleanupWorker.test.cjs tests/accountDeletionEndedSessionGuard.test.cjs",
     "test:contact-directory-rpc-ambiguity": "node --test tests/contactDirectoryRpcAmbiguityMigration.test.cjs",
@@ -85,7 +88,9 @@
     "test:support-case-unassignment": "node --test tests/supportCaseUnassignment.test.cjs",
     "test:support-agent-least-privilege": "node --test tests/platformSupportRoleLeastPrivilege.test.cjs",
     "test:per-user-chat-history-visibility": "node --test tests/perUserChatHistoryVisibilityMigration.test.cjs",
-    "test:crown-access": "node --test tests/crownAccessInAppInvitations.test.cjs"
+    "test:crown-access": "node --test tests/crownAccessInAppInvitations.test.cjs",
+    "test:status-push": "node --test tests/statusActivityPushNotifications.test.cjs tests/pushClient.unit.test.cjs",
+    "test:status-discovery": "node --test tests/statusPublicDiscovery.test.cjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.45.0",
