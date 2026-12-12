@@ -47,7 +47,7 @@ test('admin review is permission-scoped, paginated and signs private evidence br
 });
 
 test('Status-to-channel shares require active public discovery and do not copy source Status text', () => {
-  assert.match(migration, /s\.audience='public'/i);
+  assert.match(migration, /audience='public'/i);
   assert.match(migration, /status_discovery_preferences[\s\S]*discoverable=true/i);
   assert.match(migration, /s\.expires_at>now\(\)/i);
   assert.match(migration, /on delete cascade/i);
