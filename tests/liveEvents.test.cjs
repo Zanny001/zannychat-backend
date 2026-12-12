@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const route = fs.readFileSync(path.join(__dirname,'../src/routes/liveEvents.js'),'utf8');
-const migration = fs.readFileSync(path.join(__dirname,'../supabase/migrations/20261119200000_live_events.sql'),'utf8');
+const migration = fs.readFileSync(path.join(__dirname,'../supabase/migrations/20261119204054_20261119200000_live_events.sql'),'utf8');
 const index = fs.readFileSync(path.join(__dirname,'../src/index.js'),'utf8');
 
 test('LIVE Events are mounted behind authenticated routes and per-user rate limits',()=>{
