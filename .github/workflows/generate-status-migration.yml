@@ -1,0 +1,35 @@
+name: Generate Status schema migration with Supabase CLI
+
+on:
+  push:
+    branches:
+      - feat/status-crown-aurora-22-area
+    paths:
+      - ".github/workflows/generate-status-migration.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: supabase/setup-cli@v3
+        with:
+          version: v2.stable
+      - name: Generate timestamped migration
+        run: |
+          set -euo pipefail
+          supabase migration new status_verified_publisher_and_community_shares
+          generated="$(find supabase/migrations -maxdepth 1 -type f -name '*_status_verified_publisher_and_community_shares.sql' -print -quit)"
+          test -n "$generated"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "$generated"
+          git commit -m "chore(db): generate verified publisher and community migration"
+          git push origin "HEAD:${{ github.ref_name }}"
