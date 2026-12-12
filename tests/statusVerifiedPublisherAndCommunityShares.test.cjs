@@ -11,6 +11,12 @@ const adminRoute = read('src/routes/platformCreatorVerification.js');
 const channelsRoute = read('src/routes/channels.js');
 const index = read('src/index.js');
 
+test('verification migration is a single transaction with one definition per RPC', () => {
+  assert.equal((migration.match(/COMMIT;/g) || []).length, 1);
+  assert.equal((migration.match(/CREATE OR REPLACE FUNCTION public.update_creator_verification_draft/g) || []).length, 1);
+  assert.equal((migration.match(/CREATE OR REPLACE FUNCTION public.submit_creator_verification_application/g) || []).length, 1);
+});
+
 test('verification applications, evidence and audit remain private and append-only', () => {
   assert.match(migration, /private\.creator_verification_applications/i);
   assert.match(migration, /private\.creator_verification_evidence/i);
