@@ -127,7 +127,12 @@ router.get('/feed', async (req, res) => {
     return res.status(503).json({ error: 'Unable to verify public Status visibility' });
   }
   const visible = visibility.filter(Boolean).slice(0, limit);
-  if (!visible.length) return res.json({ statuses: [], nextCursor: null });
+  if (!visible.length) {
+    const scannedLast = rows[rows.length - 1];
+    const nextCursor = rows.length >= limit * 4 && scannedLast
+      ? `${scannedLast.created_at}|${scannedLast.id}` : null;
+    return res.json({ statuses: [], nextCursor });
+  }
 
   const visibleOwnerIds = [...new Set(visible.map((row) => row.user_id))];
   const [profilesResult, detailsResult] = await Promise.all([
@@ -160,7 +165,7 @@ router.get('/feed', async (req, res) => {
       creator: {
         id: row.user_id,
         name: privacy?.profile_visibility === 'everyone' ? (profile?.name || 'ZannyChat creator') : 'ZannyChat creator',
-        avatarUrl: privacy?.profile_visibility === 'public' && privacy?.photo_visibility === 'everyone'
+        avatarUrl: privacy?.profile_visibility === 'everyone' && privacy?.photo_visibility === 'everyone'
           ? (profile?.avatar_url || null) : null,
       },
     };
