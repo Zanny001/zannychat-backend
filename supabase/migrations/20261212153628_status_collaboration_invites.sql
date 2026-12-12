@@ -516,6 +516,7 @@ AS $function$
       FROM public.status_updates s
       WHERE s.id = p_status_id
         AND s.expires_at > pg_catalog.now()
+        AND (s.scheduled_at IS NULL OR s.scheduled_at <= pg_catalog.now())
         AND (
           s.user_id = p_viewer_id
           OR (
@@ -552,6 +553,15 @@ AS $function$
                   WHERE r.status_id = s.id
                     AND r.owner_id = s.user_id
                     AND r.recipient_id = p_viewer_id
+                )
+              )
+              OR (
+                s.audience = 'public'
+                AND EXISTS (
+                  SELECT 1
+                  FROM public.status_discovery_preferences d
+                  WHERE d.user_id = s.user_id
+                    AND d.discoverable = true
                 )
               )
               OR EXISTS (
