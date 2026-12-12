@@ -88,13 +88,14 @@ CREATE OR REPLACE FUNCTION public.create_creator_verification_draft(
 AS $function$
 DECLARE v_id uuid;
 BEGIN
- IF p_actor_id IS NULL OR p_applicant_type NOT IN ('individual','business')
- OR p_display_name IS NULL OR char_length(btrim(p_display_name)) NOT BETWEEN 2 AND 100
- OR p_legal_name IS NULL OR char_length(btrim(p_legal_name)) NOT BETWEEN 2 AND 150
- OR COALESCE(p_country_code,'') !~ '^[A-Z]{2}$'
- OR p_statement IS NULL OR char_length(btrim(p_statement)) NOT BETWEEN 20 AND 1500
- OR (p_applicant_type='business' AND char_length(btrim(COALESCE(p_business_name,''))) NOT BETWEEN 2 AND 150)
- OR (p_website_url IS NOT NULL AND (length(p_website_url)>300 OR p_website_url !~ '^https://'))
+ IF p_actor_id IS NULL
+ OR COALESCE(p_applicant_type,'') NOT IN ('individual','business')
+ OR char_length(btrim(COALESCE(p_display_name,''))) < 2 OR char_length(btrim(COALESCE(p_display_name,''))) > 100
+ OR char_length(btrim(COALESCE(p_legal_name,''))) < 2 OR char_length(btrim(COALESCE(p_legal_name,''))) > 150
+ OR p_country_code IS NULL OR char_length(p_country_code) <> 2 OR p_country_code <> upper(p_country_code) OR p_country_code ~ '[^A-Z]'
+ OR char_length(btrim(COALESCE(p_statement,''))) < 20 OR char_length(btrim(COALESCE(p_statement,''))) > 1500
+ OR (p_applicant_type='business' AND (char_length(btrim(COALESCE(p_business_name,''))) < 2 OR char_length(btrim(COALESCE(p_business_name,''))) > 150))
+ OR (p_website_url IS NOT NULL AND (length(p_website_url)>300 OR left(p_website_url,8)<>'https://'))
  OR jsonb_typeof(COALESCE(p_social_links,'{}'::jsonb))<>'object' THEN
   RAISE EXCEPTION 'Invalid creator verification application' USING ERRCODE='22023';
  END IF;
@@ -138,13 +139,14 @@ CREATE OR REPLACE FUNCTION public.update_creator_verification_draft(
 ) RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path TO ''
 AS $function$
 BEGIN
- IF p_actor_id IS NULL OR p_application_id IS NULL OR p_applicant_type NOT IN('individual','business')
- OR p_display_name IS NULL OR char_length(btrim(p_display_name)) NOT BETWEEN 2 AND 100
- OR p_legal_name IS NULL OR char_length(btrim(p_legal_name)) NOT BETWEEN 2 AND 150
- OR COALESCE(p_country_code,'') !~ '^[A-Z]{2}$'
- OR p_statement IS NULL OR char_length(btrim(p_statement)) NOT BETWEEN 20 AND 1500
- OR (p_applicant_type='business' AND char_length(btrim(COALESCE(p_business_name,''))) NOT BETWEEN 2 AND 150)
- OR (p_website_url IS NOT NULL AND (length(p_website_url)>300 OR p_website_url !~ '^https://'))
+ IF p_actor_id IS NULL OR p_application_id IS NULL
+ OR COALESCE(p_applicant_type,'') NOT IN('individual','business')
+ OR char_length(btrim(COALESCE(p_display_name,''))) < 2 OR char_length(btrim(COALESCE(p_display_name,''))) > 100
+ OR char_length(btrim(COALESCE(p_legal_name,''))) < 2 OR char_length(btrim(COALESCE(p_legal_name,''))) > 150
+ OR p_country_code IS NULL OR char_length(p_country_code) <> 2 OR p_country_code <> upper(p_country_code) OR p_country_code ~ '[^A-Z]'
+ OR char_length(btrim(COALESCE(p_statement,''))) < 20 OR char_length(btrim(COALESCE(p_statement,''))) > 1500
+ OR (p_applicant_type='business' AND (char_length(btrim(COALESCE(p_business_name,''))) < 2 OR char_length(btrim(COALESCE(p_business_name,''))) > 150))
+ OR (p_website_url IS NOT NULL AND (length(p_website_url)>300 OR left(p_website_url,8)<>'https://'))
  OR jsonb_typeof(COALESCE(p_social_links,'{}'::jsonb))<>'object' THEN
   RAISE EXCEPTION 'Invalid creator verification application' USING ERRCODE='22023';
  END IF;
