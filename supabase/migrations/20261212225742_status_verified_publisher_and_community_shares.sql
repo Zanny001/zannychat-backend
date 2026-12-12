@@ -205,7 +205,8 @@ BEGIN
   ON CONFLICT(user_id) DO UPDATE SET applicant_type=EXCLUDED.applicant_type,display_name=EXCLUDED.display_name,business_name=EXCLUDED.business_name,country_code=EXCLUDED.country_code,website_url=EXCLUDED.website_url,verified_at=now();
   INSERT INTO private.creator_verification_audit(application_id,actor_id,action,details) VALUES(p_application_id,p_actor_id,'application_approved',jsonb_build_object('reason',btrim(p_reason)));
  ELSIF p_decision='rejected' THEN
-  DELETE FROM public.creator_verified_publishers WHERE user_id=v_app.applicant_id;
+  -- Rejection of a new or renewal application must not silently revoke an
+  -- already-approved publisher badge. Revocation is a separate audited action.
   INSERT INTO private.creator_verification_audit(application_id,actor_id,action,details) VALUES(p_application_id,p_actor_id,'application_rejected',jsonb_build_object('reason',btrim(p_reason)));
  ELSIF p_decision='needs_more_info' THEN
   INSERT INTO private.creator_verification_audit(application_id,actor_id,action,details) VALUES(p_application_id,p_actor_id,'more_info_requested',jsonb_build_object('reason',btrim(p_reason)));
