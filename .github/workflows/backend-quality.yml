@@ -105,6 +105,7 @@ jobs:
           yarn run test:status-scheduling
           yarn run test:status-video-migration
           yarn run test:status-push
+          yarn run test:status-push-outbox
           yarn run test:status-discovery
           yarn run test:status-verification-community
 
