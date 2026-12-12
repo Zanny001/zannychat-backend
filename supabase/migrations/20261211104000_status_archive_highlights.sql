@@ -51,10 +51,10 @@ create table if not exists private.status_highlight_items (
   highlight_id uuid not null references private.status_highlights(id) on delete cascade,
   owner_id uuid not null references auth.users(id) on delete cascade,
   archive_id uuid not null references private.status_archives(id) on delete cascade,
-  position integer not null check (position between 0 and 19),
+  sort_order integer not null check (sort_order between 0 and 19),
   created_at timestamptz not null default now(),
   unique (highlight_id, archive_id),
-  unique (highlight_id, position)
+  unique (highlight_id, sort_order)
 );
 
 alter table private.status_archives enable row level security;
@@ -269,7 +269,7 @@ begin
   insert into private.status_highlights (id, owner_id, title)
   values (v_highlight_id, p_owner_id, btrim(p_title));
 
-  insert into private.status_highlight_items (highlight_id, owner_id, archive_id, position)
+  insert into private.status_highlight_items (highlight_id, owner_id, archive_id, sort_order)
   select v_highlight_id, p_owner_id, items.archive_id, (items.ordinality - 1)::integer
   from unnest(v_ids) with ordinality as items(archive_id, ordinality);
 
@@ -302,20 +302,20 @@ returns table (
   media_path text,
   media_unavailable boolean,
   original_created_at timestamptz,
-  position integer
+  sort_order integer
 )
 language sql
 security definer
 set search_path = ''
 as $function$
   select a.id, a.status_text, a.media_kind, a.media_path, a.media_unavailable,
-         a.original_created_at, i.position
+         a.original_created_at, i.sort_order
   from private.status_highlights h
   join private.status_highlight_items i on i.highlight_id = h.id and i.owner_id = h.owner_id
   join private.status_archives a on a.id = i.archive_id and a.owner_id = h.owner_id
     and a.retention_expires_at > now()
   where h.id = p_highlight_id and h.owner_id = p_owner_id
-  order by i.position asc;
+  order by i.sort_order asc;
 $function$;
 
 create or replace function public.delete_status_highlight(p_owner_id uuid, p_highlight_id uuid)

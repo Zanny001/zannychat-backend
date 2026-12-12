@@ -233,7 +233,7 @@ router.get('/highlights', async (req, res) => {
       media_kind: item.media_kind,
       media_unavailable: item.media_unavailable,
       original_created_at: item.original_created_at,
-      position: item.position,
+      position: item.sort_order,
       media_url: await signArchivePath(item.media_path),
     })));
     return { ...highlight, items: signedItems };
