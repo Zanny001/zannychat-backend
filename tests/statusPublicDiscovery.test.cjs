@@ -6,6 +6,7 @@ const path = require('node:path');
 const migration = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261211110000_status_public_discovery_opt_in.sql'), 'utf8');
 const route = fs.readFileSync(path.join(__dirname, '../src/routes/statusDiscovery.js'), 'utf8');
 const index = fs.readFileSync(path.join(__dirname, '../src/index.js'), 'utf8');
+const discoveryRouter = require('../src/routes/statusDiscovery');
 
 test('Public Status discovery is disabled by default and requires explicit owner opt-in', () => {
   assert.ok(migration.includes('discoverable boolean not null default false'));
@@ -50,4 +51,25 @@ test('Public discovery API uses opt-in settings and canonical visibility before 
   assert.ok(!route.includes('before.toISOString()'));
   assert.ok(route.includes('nextCursor'));
   assert.ok(index.includes("app.use('/status/discovery', statusDiscoveryRouter)"));
+});
+
+test('Public discovery cursor continues after a fully filtered batch and preserves visible-page ordering', () => {
+  const { buildNextCursor } = discoveryRouter._test;
+  const rows = Array.from({ length: 80 }, (_, index) => ({
+    id: `00000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
+    created_at: `2026-12-12T05:00:${String(index % 60).padStart(2, '0')}.123456Z`,
+  }));
+  assert.equal(buildNextCursor(rows, [], 20), `${rows[79].created_at}|${rows[79].id}`);
+  assert.equal(buildNextCursor(rows, [rows[0], rows[1]], 20), `${rows[79].created_at}|${rows[79].id}`);
+  assert.equal(buildNextCursor(rows, rows.slice(0, 20), 20), `${rows[19].created_at}|${rows[19].id}`);
+  assert.equal(buildNextCursor(rows.slice(0, 10), [], 20), null);
+});
+
+test('Public creator avatars require both profile and photo visibility to be everyone', () => {
+  const { isPublicAvatarVisible } = discoveryRouter._test;
+  assert.equal(isPublicAvatarVisible({ profile_visibility: 'everyone', photo_visibility: 'everyone' }), true);
+  assert.equal(isPublicAvatarVisible({ profile_visibility: 'contacts', photo_visibility: 'everyone' }), false);
+  assert.equal(isPublicAvatarVisible({ profile_visibility: 'everyone', photo_visibility: 'contacts' }), false);
+  assert.equal(isPublicAvatarVisible({ profile_visibility: 'public', photo_visibility: 'everyone' }), false);
+  assert.equal(isPublicAvatarVisible(null), false);
 });
