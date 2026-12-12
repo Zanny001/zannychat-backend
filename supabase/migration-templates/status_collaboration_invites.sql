@@ -100,15 +100,6 @@ BEGIN
     RAISE EXCEPTION 'Collaborator account not found' USING ERRCODE = 'P0002';
   END IF;
 
-  IF EXISTS (
-    SELECT 1 FROM private.status_collaboration_invites i
-    WHERE i.status_id = p_status_id
-      AND i.collaborator_id = p_collaborator_id
-      AND i.state = 'accepted'
-  ) THEN
-    RAISE EXCEPTION 'This user is already a Status collaborator' USING ERRCODE = '23505';
-  END IF;
-
   INSERT INTO private.status_collaboration_invites (
     status_id, owner_id, collaborator_id, state, can_edit_text,
     created_at, responded_at, revoked_at, updated_at
@@ -123,7 +114,12 @@ BEGIN
         responded_at = NULL,
         revoked_at = NULL,
         updated_at = pg_catalog.now()
+    WHERE private.status_collaboration_invites.state IN ('declined', 'revoked')
   RETURNING * INTO v_invite;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'A pending or accepted Status collaboration invitation already exists' USING ERRCODE = '23505';
+  END IF;
 
   INSERT INTO private.status_collaboration_audit (
     invite_id, status_id, actor_id, action, details
@@ -159,6 +155,18 @@ DECLARE
 BEGIN
   IF p_collaborator_id IS NULL OR p_invite_id IS NULL OR p_accept IS NULL THEN
     RAISE EXCEPTION 'Invalid Status collaboration response' USING ERRCODE = '22023';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
+    FROM private.status_collaboration_invites i
+    JOIN public.status_updates s ON s.id = i.status_id
+    WHERE i.id = p_invite_id
+      AND i.collaborator_id = p_collaborator_id
+      AND i.state = 'pending'
+      AND s.expires_at > pg_catalog.now()
+  ) THEN
+    RAISE EXCEPTION 'Pending active Status collaboration invitation not found' USING ERRCODE = 'P0002';
   END IF;
 
   UPDATE private.status_collaboration_invites i
@@ -251,7 +259,9 @@ AS $function$
   SELECT i.id, i.status_id, i.owner_id, i.collaborator_id, i.state,
          i.can_edit_text, i.created_at, i.responded_at, i.revoked_at
   FROM private.status_collaboration_invites i
+  JOIN public.status_updates s ON s.id = i.status_id
   WHERE p_user_id IS NOT NULL
+    AND s.expires_at > pg_catalog.now()
     AND (i.owner_id = p_user_id OR i.collaborator_id = p_user_id)
   ORDER BY i.created_at DESC
   LIMIT 200;
