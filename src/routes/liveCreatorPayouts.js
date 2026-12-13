@@ -84,7 +84,10 @@ router.get('/eligibility', async (req, res) => {
 });
 
 router.get('/banks', async (_req, res) => {
-  if (!isZannyPayPartnerConfigured() || process.env.ZANNYPAY_PARTNER_API_ENABLED !== 'true') {
+  // The bank directory is a read-only lookup. Keep it available when payout
+  // submission is disabled; the ZannyPay partner guard permits signed GETs
+  // while its payout API release gate remains closed.
+  if (!isZannyPayPartnerConfigured()) {
     return res.status(503).json({ error: 'Bank verification is not configured' });
   }
   try {
