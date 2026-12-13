@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
-    "test": "jest --runInBand",
+    "test": "jest --runInBand --testMatch='**/*.test.js' && node --test tests/*.test.cjs",
     "smoke:production": "node scripts/smoke-production.mjs",
     "test:health-endpoints": "node --test tests/healthEndpoints.test.cjs",
     "test:health-unit": "node --test tests/healthDiagnostics.test.cjs tests/safetyValidation.test.cjs tests/conversationValidation.test.cjs tests/networkSafety.unit.cjs",
