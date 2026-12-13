@@ -123,6 +123,9 @@ router.post('/report', async (req, res) => {
   }
 
   let resolvedReportedUserId = reportedUserId || null;
+  if (statusId && String(process.env.STATUS_REPORTS_ENABLED || '').trim().toLowerCase() !== 'true') {
+    return res.status(404).json({ error: 'Status reporting is not available yet' });
+  }
   if (statusId) {
     // requireAuth has already verified the bearer token and derived req.user.id.
     // This server-only RPC applies the canonical can_view_status rule for that
