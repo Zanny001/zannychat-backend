@@ -11,7 +11,7 @@ function validId(value) {
 
 async function loadJoinedViewer(roomId, userId) {
   const { data: room, error: roomError } = await supabaseAdmin.from('group_call_rooms')
-    .select('id,conversation_id,host_user_id,source_call_id,status')
+    .select('id,conversation_id,host_user_id,source_call_id,status,max_participants')
     .eq('id', roomId).maybeSingle();
   if (roomError) throw roomError;
   if (!room || !['ringing','active'].includes(room.status)) return { response: { status: 404, error: 'This call is no longer active' } };
@@ -45,6 +45,7 @@ router.get('/state', async (req, res) => {
     return res.json({
       roomId,
       hostUserId: access.room.host_user_id,
+      capacity: access.room.max_participants,
       viewerRole: access.viewer.role,
       participants: participants || [],
       participantIds: (participants || []).map((participant) => participant.user_id),
