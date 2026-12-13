@@ -446,6 +446,9 @@ router.post('/:roomId/leave', async (req, res) => {
     if (heartbeatError) throw heartbeatError;
     return res.json({ left: true, roomEnded: roomEnded === true });
   } catch (error) {
+    if (error?.code === 'P0001' && /host must transfer ownership/i.test(error.message || '')) {
+      return res.status(409).json({ error: 'Transfer host ownership or end the call before leaving.' });
+    }
     console.error('[group-calls] leave failed:', error?.message || error);
     return res.status(503).json({ error: 'Could not leave this group call' });
   }
