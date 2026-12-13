@@ -16,7 +16,7 @@ test('archive endpoints are authenticated, feature-gated and owner-scoped', () =
   assert.match(route, /create_status_highlight/);
   assert.match(route, /list_status_highlights/);
   assert.match(route, /delete_status_highlight/);
-  assert.match(index, /app\.use\('\/status\/archive', statusArchiveRouter\)/);
+  assert.match(index, /isFeatureEnabled\('STATUS_ARCHIVE_ENABLED'\)[\s\S]*app\.use\('\/status\/archive', statusArchiveRouter\)/);
 });
 
 test('expired media is copied into private archive storage before live status finalization', () => {
