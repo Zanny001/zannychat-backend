@@ -88,6 +88,6 @@ test('outbox schema is private to service role, lease-claimed and minute-grouped
   assert.match(migration, /lease_token/);
   assert.match(migration, /floor\(extract\(epoch from now\(\)\)\/60\)/i);
   assert.match(migration, /revoke all on table public\.status_activity_push_outbox from public,anon,authenticated/i);
-  assert.match(index, /startStatusActivityPushDeliveryWorker\(\)/);
+  assert.match(index, /isFeatureEnabled\('STATUS_ACTIVITY_PUSH_OUTBOX_ENABLED'\)\) startStatusActivityPushDeliveryWorker\(\)/);
   assert.match(pushClient, /isStatusAlert \? \{ collapseId:/);
 });
