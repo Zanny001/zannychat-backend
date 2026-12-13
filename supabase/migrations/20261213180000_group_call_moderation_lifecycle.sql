@@ -288,8 +288,59 @@ BEGIN
 END;
 $function$;
 
+CREATE OR REPLACE FUNCTION public.dismiss_group_call_hand(
+  p_room_id uuid, p_actor_user_id uuid, p_target_user_id uuid
+)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $function$
+DECLARE
+  v_actor_role text;
+  v_target_role text;
+BEGIN
+  IF p_room_id IS NULL OR p_actor_user_id IS NULL OR p_target_user_id IS NULL
+     OR p_actor_user_id = p_target_user_id THEN
+    RAISE EXCEPTION 'a different participant with a raised hand is required' USING ERRCODE = '22023';
+  END IF;
+
+  PERFORM 1 FROM public.group_call_rooms
+   WHERE id = p_room_id AND status IN ('ringing','active')
+   FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'group call is no longer active' USING ERRCODE = 'P0001';
+  END IF;
+
+  SELECT role INTO v_actor_role FROM public.group_call_participants
+   WHERE room_id = p_room_id AND user_id = p_actor_user_id AND status = 'joined';
+  IF v_actor_role NOT IN ('host','moderator') THEN
+    RAISE EXCEPTION 'only the host or a moderator can manage the hand queue' USING ERRCODE = '42501';
+  END IF;
+
+  SELECT role INTO v_target_role FROM public.group_call_participants
+   WHERE room_id = p_room_id AND user_id = p_target_user_id
+     AND status = 'joined' AND hand_raised_at IS NOT NULL
+   FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'this participant has no raised hand' USING ERRCODE = 'P0001';
+  END IF;
+
+  IF v_actor_role = 'moderator' AND v_target_role <> 'member' THEN
+    RAISE EXCEPTION 'moderators can manage member hand requests only' USING ERRCODE = '42501';
+  END IF;
+
+  UPDATE public.group_call_participants
+     SET hand_raised_at = NULL
+   WHERE room_id = p_room_id AND user_id = p_target_user_id;
+  RETURN true;
+END;
+$function$;
+
 REVOKE ALL ON FUNCTION public.set_group_call_hand_raised(uuid, uuid, boolean) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.set_group_call_hand_raised(uuid, uuid, boolean) TO service_role;
+REVOKE ALL ON FUNCTION public.dismiss_group_call_hand(uuid, uuid, uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.dismiss_group_call_hand(uuid, uuid, uuid) TO service_role;
 REVOKE ALL ON FUNCTION public.set_group_call_moderator(uuid, uuid, uuid, boolean) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.set_group_call_moderator(uuid, uuid, uuid, boolean) TO service_role;
 REVOKE ALL ON FUNCTION public.transfer_group_call_host(uuid, uuid, uuid) FROM PUBLIC, anon, authenticated;
