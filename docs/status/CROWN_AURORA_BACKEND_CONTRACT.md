@@ -245,7 +245,7 @@ All three flags are off unless explicitly set to the literal value `true`. Do no
 The first eight approved Status migrations are deployed as one guarded release. To avoid serving schema-dependent endpoints during the code-before-migration deployment window, keep these server flags disabled until the production migration preview succeeds and the exact migration set is applied:
 
 - `STATUS_REPORTS_ENABLED=true` enables Status-ID reporting inside the existing safety report API after migrations `20261211095000` and `20261211100000` are applied. Generic user/message reports remain available while Status reporting is disabled.
-- `STATUS_PUBLIC_DISCOVERY_ENABLED=true` mounts the public Status discovery API after migration `20261211110000` is applied.
+- `STATUS_PUBLIC_DISCOVERY_ENABLED=true` mounts the public Status discovery API after migration `20261211110000` is applied, but only when `STATUS_REPORTS_ENABLED=true` is also set so every discoverable Status remains reportable.
 - `STATUS_SCHEDULING_ENABLED=true` mounts scheduled Status APIs and starts its delivery worker after migration `20261211103000` is applied.
 - `STATUS_ARCHIVE_ENABLED=true` mounts private archive/Highlight APIs and starts retention cleanup after migration `20261211104000` is applied.
 - `STATUS_COLLABORATION_ENABLED`, `STATUS_VERIFIED_PUBLISHER_ENABLED`, and `STATUS_ACTIVITY_PUSH_OUTBOX_ENABLED` remain separate later-migration flags as documented above.
