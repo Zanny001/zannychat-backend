@@ -337,9 +337,9 @@ app.use('/conversations', conversationsRouter);
 app.use('/ai', aiRouter);
 app.use('/link-preview', linkPreviewRouter);
 app.use('/safety', safetyRouter);
-app.use('/status/scheduled', statusSchedulingRouter);
-app.use('/status/archive', statusArchiveRouter);
-app.use('/status/discovery', statusDiscoveryRouter);
+if (isFeatureEnabled('STATUS_SCHEDULING_ENABLED')) app.use('/status/scheduled', statusSchedulingRouter);
+if (isFeatureEnabled('STATUS_ARCHIVE_ENABLED')) app.use('/status/archive', statusArchiveRouter);
+if (isFeatureEnabled('STATUS_PUBLIC_DISCOVERY_ENABLED')) app.use('/status/discovery', statusDiscoveryRouter);
 if (isFeatureEnabled('STATUS_COLLABORATION_ENABLED')) {
   app.use('/status/collaboration', statusCollaborationRouter);
 }
