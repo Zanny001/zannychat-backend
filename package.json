@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
-    "test": "jest --runInBand",
+    "test": "jest --runInBand --testMatch='**/*.test.js'",
     "smoke:production": "node scripts/smoke-production.mjs",
     "test:health-endpoints": "node --test tests/healthEndpoints.test.cjs",
     "test:health-unit": "node --test tests/healthDiagnostics.test.cjs tests/safetyValidation.test.cjs tests/conversationValidation.test.cjs tests/networkSafety.unit.cjs",
@@ -97,16 +97,20 @@
     "@apple/app-store-server-library": "3.1.0"
   },
   "devDependencies": {
-    "jest": "^29.7.0",
+    "jest": "30.2.0",
     "supabase": "^2.120.0",
     "supertest": "^7.0.0"
   },
   "resolutions": {
     "body-parser": "1.20.9",
-    "proxy-addr": "2.0.8"
+    "proxy-addr": "2.0.8",
+    "glob": "14.0.6",
+    "qs": "6.17.1"
   },
   "overrides": {
     "body-parser": "1.20.9",
-    "proxy-addr": "2.0.8"
+    "proxy-addr": "2.0.8",
+    "glob": "14.0.6",
+    "qs": "6.17.1"
   }
 }

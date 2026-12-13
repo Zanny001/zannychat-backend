@@ -112,4 +112,6 @@ jobs:
 
       - name: Audit dependency vulnerabilities
         if: always()
-        run: npm audit --audit-level=high
+        run: |
+          yarn audit --level moderate
+          npm audit --audit-level=moderate
