@@ -67,8 +67,9 @@ test('Status-to-channel shares require active public discovery and do not copy s
 test('verification and channel share routes are mounted', () => {
   assert.match(index, /creatorVerificationRouter/);
   assert.match(index, /platformCreatorVerificationRouter/);
-  assert.match(index, /app\.use\('\/creator-verification'/);
-  assert.match(index, /app\.use\('\/admin\/creator-verification'/);
+  assert.match(index, /isFeatureEnabled\('STATUS_VERIFIED_PUBLISHER_ENABLED'\)[\s\S]*?app\.use\('\/creator-verification'/);
+  assert.match(index, /isFeatureEnabled\('STATUS_VERIFIED_PUBLISHER_ENABLED'\)[\s\S]*?app\.use\('\/admin\/creator-verification'/);
+  assert.match(channelsRoute, /STATUS_VERIFIED_PUBLISHER_ENABLED/);
 });
 
 test('applicant evidence upload is authenticated, bounded, private and owner-scoped', () => {
