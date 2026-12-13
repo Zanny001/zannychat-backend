@@ -41,7 +41,7 @@ jobs:
           set -euo pipefail
           WORKDIR="$(mktemp -d "${RUNNER_TEMP}/zannychat-status-preview.XXXXXX")"
           mkdir -p "$WORKDIR/supabase/migrations"
-          find supabase/migrations -maxdepth 1 -type f -name '20*.sql' -exec cp {} "$WORKDIR/supabase/migrations/" \;
+          find supabase/migrations -maxdepth 1 -type f -name '20*.sql' ! -name '20261212153628*' ! -name '20261212225742*' ! -name '20261212231517*' -exec cp {} "$WORKDIR/supabase/migrations/" \;
           for version in 0059 0065 0067 0069 0075; do
             matches=(supabase/migrations/"${version}"*.sql)
             if [ -f "${matches[0]}" ]; then
