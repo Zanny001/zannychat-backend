@@ -4,6 +4,14 @@ const { sendPushToUser } = require('../config/pushClient');
 const LIVE_STREAM_MAX_DURATION_SECONDS = 4 * 60 * 60;
 const LIVE_STREAM_WARNING_SECONDS = 10 * 60;
 
+function isMissingRpc(error, functionName) {
+  return Boolean(error && (
+    error.code === 'PGRST202'
+    || error.code === '42883'
+    || new RegExp(functionName + '.*(not found|does not exist)', 'i').test(error.message || '')
+  ));
+}
+
 async function runLiveStreamTimeoutWarnings({ admin = supabaseAdmin, send = sendPushToUser } = {}) {
   if (!admin) return { claimed: 0, sent: 0, failed: 0 };
   const { data, error } = await admin.rpc('claim_live_stream_timeout_warnings');
@@ -42,7 +50,11 @@ async function runLiveStreamTimeoutWarnings({ admin = supabaseAdmin, send = send
       const { error: markError } = await admin.rpc('mark_live_stream_timeout_warning_sent', {
         p_broadcast_id: warning.broadcast_id,
       });
-      if (markError) {
+      if (markError && isMissingRpc(markError, 'mark_live_stream_timeout_warning_sent')) {
+        // Older production history already marks the claim as sent inside the
+        // claim RPC. The lease migration adds this separate acknowledgement RPC.
+        console.info('[live-timeout] lease migration pending; legacy claim already recorded warning state');
+      } else if (markError) {
         console.error('[live-timeout] failed to persist delivered warning:', {
           streamId: warning.broadcast_id,
           message: markError.message || 'database error',
@@ -52,7 +64,11 @@ async function runLiveStreamTimeoutWarnings({ admin = supabaseAdmin, send = send
       const { error: releaseError } = await admin.rpc('release_live_stream_timeout_warning', {
         p_broadcast_id: warning.broadcast_id,
       });
-      if (releaseError) {
+      if (releaseError && isMissingRpc(releaseError, 'release_live_stream_timeout_warning')) {
+        // The legacy claim RPC marked the warning before delivery and cannot
+        // release it. Retry becomes available when the lease migration lands.
+        console.info('[live-timeout] lease migration pending; legacy claim cannot be released for retry');
+      } else if (releaseError) {
         console.error('[live-timeout] failed to release warning for retry:', {
           streamId: warning.broadcast_id,
           message: releaseError.message || 'database error',
