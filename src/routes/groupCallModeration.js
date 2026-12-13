@@ -76,6 +76,28 @@ router.post('/hand', async (req, res) => {
   }
 });
 
+router.post('/hand/:userId/dismiss', async (req, res) => {
+  const { roomId, userId } = req.params;
+  if (!validId(roomId) || !validId(userId) || userId === req.user.id) {
+    return res.status(400).json({ error: 'Choose another participant with a raised hand' });
+  }
+  try {
+    const access = await loadJoinedViewer(roomId, req.user.id);
+    if (access.response) return res.status(access.response.status).json({ error: access.response.error });
+    if (!['host','moderator'].includes(access.viewer.role)) {
+      return res.status(403).json({ error: 'Only the host or a moderator can manage the hand queue' });
+    }
+    const { data, error } = await supabaseAdmin.rpc('dismiss_group_call_hand', {
+      p_room_id: roomId, p_actor_user_id: req.user.id, p_target_user_id: userId,
+    });
+    if (error) return res.status(rpcStatus(error)).json({ error: error.message || 'Could not dismiss the raised hand' });
+    return res.json({ userId, dismissed: Boolean(data) });
+  } catch (error) {
+    console.error('[group-calls] hand dismissal failed:', error?.message || error);
+    return res.status(503).json({ error: 'Could not dismiss the raised hand' });
+  }
+});
+
 router.put('/moderators/:userId', async (req, res) => {
   const { roomId, userId } = req.params;
   const enabled = req.body?.enabled;
