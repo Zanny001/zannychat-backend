@@ -8,6 +8,7 @@ const migration = fs.readFileSync(
   'utf8',
 );
 const route = fs.readFileSync(path.join(__dirname, '../src/routes/channels.js'), 'utf8');
+const workflow = fs.readFileSync(path.join(__dirname, '../.github/workflows/apply-channel-status-share-compatibility.yml'), 'utf8');
 
 test('channel discovery schema contains the optional Status-share column queried by the feed', () => {
   assert.match(migration, /ADD COLUMN IF NOT EXISTS status_id uuid/i);
@@ -16,4 +17,11 @@ test('channel discovery schema contains the optional Status-share column queried
   assert.match(migration, /channel_posts_status_id_idx/);
   assert.match(route, /status_id/);
   assert.doesNotMatch(migration, /creator_verification|creator_verified_publishers/i);
+});
+
+test('production migration workflow is safe to rerun and uses supported CLI verification flags', () => {
+  assert.match(workflow, /apply_migration=true/);
+  assert.match(workflow, /elif \[ -z "\$PENDING" \]/);
+  assert.match(workflow, /supabase db query .*--linked --yes/);
+  assert.doesNotMatch(workflow, /--read-only/);
 });

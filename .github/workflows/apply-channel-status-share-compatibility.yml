@@ -77,7 +77,8 @@ jobs:
           echo "Isolated migration files:"
           find "$WORKDIR/supabase/migrations" -maxdepth 1 -type f -printf '%f\n' | sort
 
-      - name: Assert exactly the compatibility migration is pending
+      - name: Assert only the compatibility migration is pending or already applied
+        id: migration_state
         env:
           WORKDIR: ${{ steps.workspace.outputs.workdir }}
         run: |
@@ -93,13 +94,19 @@ jobs:
             if (local_version != "" && remote_version == "") print local_version
           }' | sort)"
           EXPECTED="20261213155000"
-          if [ "$PENDING" != "$EXPECTED" ]; then
+          if [ "$PENDING" = "$EXPECTED" ]; then
+            echo "apply_migration=true" >> "$GITHUB_OUTPUT"
+          elif [ -z "$PENDING" ]; then
+            echo "apply_migration=false" >> "$GITHUB_OUTPUT"
+            echo "The compatibility migration is already applied; verification will continue."
+          else
             echo "::error::Unexpected production pending migration set; refusing to apply."
-            printf 'Expected: %s\nActual:\n%s\n' "$EXPECTED" "$PENDING"
+            printf 'Expected: %s or no pending migrations\nActual:\n%s\n' "$EXPECTED" "$PENDING"
             exit 1
           fi
 
       - name: Re-run production dry-run immediately before apply
+        if: steps.migration_state.outputs.apply_migration == 'true'
         env:
           WORKDIR: ${{ steps.workspace.outputs.workdir }}
         run: |
@@ -108,6 +115,7 @@ jobs:
           supabase db push --dry-run --linked
 
       - name: Apply only the compatibility migration
+        if: steps.migration_state.outputs.apply_migration == 'true'
         env:
           WORKDIR: ${{ steps.workspace.outputs.workdir }}
         run: |
@@ -130,4 +138,4 @@ jobs:
             if (local_version != "" && remote_version == "") print local_version
           }' | sort)"
           test -z "$PENDING" || { echo "::error::Unexpected pending migrations remain"; printf '%s\n' "$PENDING"; exit 1; }
-          supabase db query "select column_name from information_schema.columns where table_schema='public' and table_name='channel_posts' and column_name='status_id'" --linked --read-only
+          supabase db query "select column_name from information_schema.columns where table_schema='public' and table_name='channel_posts' and column_name='status_id'" --linked --yes
