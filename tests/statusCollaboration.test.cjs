@@ -58,5 +58,6 @@ test('API routes bind all operations to the authenticated actor and enforce vali
 
 test('Status collaboration API is mounted', () => {
   assert.match(index, /require\('\.\/routes\/statusCollaboration'\)/);
-  assert.match(index, /app\.use\('\/status\/collaboration', statusCollaborationRouter\)/);
+  assert.match(index, /isFeatureEnabled\('STATUS_COLLABORATION_ENABLED'\)[\s\S]*?app\.use\('\/status\/collaboration', statusCollaborationRouter\)/);
+  assert.match(index, /isFeatureEnabled\('STATUS_COLLABORATION_ENABLED'\)\) startStatusCollaborationInviteDeliveryWorker/);
 });
