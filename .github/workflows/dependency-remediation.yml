@@ -1,0 +1,44 @@
+name: Backend dependency remediation
+
+on:
+  push:
+    branches: [security/enforce-moderate-dependency-audit-20261213]
+    paths:
+      - package.json
+      - .github/workflows/dependency-remediation.yml
+
+permissions:
+  contents: write
+
+jobs:
+  dependency-remediation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: security/enforce-moderate-dependency-audit-20261213
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Regenerate lockfile for patched dependency graph
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - run: npm ci
+      - name: Enforce moderate dependency audit
+        run: npm audit --audit-level=moderate
+      - name: Verify patched dependency versions
+        run: |
+          npm ls jest glob qs
+          node -e "if(require('glob/package.json').version!=='14.0.6') process.exit(1); if(require('qs/package.json').version!=='6.17.1') process.exit(1)"
+      - name: Run complete backend test suite
+        run: npm test
+      - name: Commit generated lockfile
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(deps): lock patched backend dependency graph"
+            git push origin HEAD:security/enforce-moderate-dependency-audit-20261213
+          fi
