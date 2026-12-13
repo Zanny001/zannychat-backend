@@ -24,6 +24,10 @@ CREATE INDEX IF NOT EXISTS group_call_participants_hand_queue_idx
   ON public.group_call_participants(room_id, hand_raised_at)
   WHERE status = 'joined' AND hand_raised_at IS NOT NULL;
 
+CREATE UNIQUE INDEX IF NOT EXISTS group_call_one_joined_host_per_room_idx
+  ON public.group_call_participants(room_id)
+  WHERE role = 'host' AND status = 'joined';
+
 CREATE OR REPLACE FUNCTION public.guard_group_call_participant_lifecycle()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -40,6 +44,7 @@ BEGIN
          FROM public.group_call_rooms r
          JOIN public.group_call_participants p ON p.room_id = r.id
         WHERE r.id = OLD.room_id
+          AND r.source_call_id IS NULL
           AND r.status IN ('ringing','active')
           AND p.user_id <> OLD.user_id
           AND p.status = 'joined'
