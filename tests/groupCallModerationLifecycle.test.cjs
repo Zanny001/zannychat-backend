@@ -63,6 +63,7 @@ test('host handoff frees the unique host slot before assigning it to the new hos
 test('host and moderators can dismiss hand requests within role hierarchy', () => {
   assert.match(migration, /FUNCTION public\.dismiss_group_call_hand/);
   assert.match(migration, /v_actor_role NOT IN \('host','moderator'\)/);
+  assert.match(migration, /v_actor_role IS NULL OR v_actor_role NOT IN/);
   assert.match(migration, /v_actor_role = 'moderator' AND v_target_role <> 'member'/);
   assert.match(route, /router\.post\('\/hand\/:userId\/dismiss'/);
   assert.match(route, /Only the host or a moderator can manage the hand queue/);
