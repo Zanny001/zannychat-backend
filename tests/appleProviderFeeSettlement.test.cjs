@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 
 const route = fs.readFileSync(path.join(__dirname, '../src/routes/livePurchases.js'), 'utf8');
 const migration = fs.readFileSync(
-  path.join(__dirname, '../supabase/migrations/20261123162500_apple_provider_fee_settlement.sql'),
+  path.join(__dirname, '../supabase/migrations/20261123162406_apple_provider_fee_settlement.sql'),
   'utf8',
 );
 
@@ -38,7 +38,7 @@ test('only a service-role reconciliation can release Apple creator earnings afte
 
 test('the reward-rule foreign key is covered by a partial index', () => {
   const indexMigration = fs.readFileSync(
-    path.join(__dirname, '../supabase/migrations/20261123164000_live_gift_reward_rule_fk_index.sql'),
+    path.join(__dirname, '../supabase/migrations/20261123162940_live_gift_reward_rule_fk_index.sql'),
     'utf8',
   );
   assert.match(indexMigration, /CREATE INDEX IF NOT EXISTS live_gift_transactions_reward_rule_id_idx/);

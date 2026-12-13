@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const route = fs.readFileSync(path.join(__dirname, '../src/routes/liveStreams.js'), 'utf8');
-const migration = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261119180000_live_creator_preferences.sql'), 'utf8');
+const migration = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261119184056_live_creator_preferences_20261119180000.sql'), 'utf8');
 
 test('LIVE creator preferences are durable, account-scoped and protected by RLS', () => {
   assert.ok(migration.includes('public.live_creator_preferences'));
@@ -47,8 +47,8 @@ test('LIVE preferences production workflow is manually confirmed and narrowly sc
   const workflow = fs.readFileSync(path.join(__dirname, '../.github/workflows/live-creator-preferences-migration.yml'), 'utf8');
   assert.ok(workflow.includes('confirm_production_apply'));
   assert.ok(workflow.includes('default: false'));
-  assert.ok(workflow.includes('EXPECTED="20261119180000"'));
+  assert.ok(workflow.includes('EXPECTED="20261119184056"'));
   assert.ok(workflow.includes('supabase db push --dry-run --linked'));
   assert.ok(workflow.includes('supabase db push --linked --yes'));
-  assert.ok(workflow.includes('test "$PENDING" = "20261119180000"'));
+  assert.ok(workflow.includes('test "$PENDING" = "20261119184056"'));
 });

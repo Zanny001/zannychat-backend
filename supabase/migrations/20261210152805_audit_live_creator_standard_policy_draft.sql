@@ -6,11 +6,23 @@ BEGIN;
 DO $$
 DECLARE
   v_admin_id uuid;
+  v_admin_count integer;
   v_rule public.live_creator_reward_rules%ROWTYPE;
 BEGIN
-  SELECT user_id INTO STRICT v_admin_id
-  FROM private.platform_admin_staff
-  WHERE enabled = true AND role_key = 'super_admin';
+  -- A clean local replay has no real platform-admin Auth account. Attribute the
+  -- audit only when exactly one enabled super-admin also exists in auth.users.
+  SELECT count(*)::integer, (array_agg(s.user_id ORDER BY s.user_id))[1]
+    INTO v_admin_count, v_admin_id
+  FROM private.platform_admin_staff s
+  JOIN auth.users u ON u.id = s.user_id
+  WHERE s.enabled = true AND s.role_key = 'super_admin';
+
+  IF v_admin_count = 0 THEN
+    RETURN;
+  END IF;
+  IF v_admin_count <> 1 THEN
+    RAISE EXCEPTION 'ambiguous enabled super administrator';
+  END IF;
 
   SELECT * INTO STRICT v_rule
   FROM public.live_creator_reward_rules

@@ -1,6 +1,4 @@
 -- Keep only 30 days of aggregate call-quality evidence.
-create extension if not exists pg_cron with schema pg_catalog;
-
 select cron.unschedule(jobid)
 from cron.job
 where jobname = 'purge-call-quality-samples';

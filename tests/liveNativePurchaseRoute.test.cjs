@@ -6,7 +6,7 @@ const path = require('node:path');
 const route = fs.readFileSync(path.join(__dirname, '../src/routes/livePurchases.js'), 'utf8');
 const verifier = fs.readFileSync(path.join(__dirname, '../src/services/googlePlayBilling.js'), 'utf8');
 const migration = fs.readFileSync(
-  path.join(__dirname, '../supabase/migrations/20261123230000_live_google_play_sparks_fulfilment.sql'),
+  path.join(__dirname, '../supabase/migrations/20261123143937_live_google_play_sparks_fulfilment.sql'),
   'utf8',
 );
 

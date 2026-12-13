@@ -32,7 +32,7 @@ AS $function$
       WHERE rt.session_id = s.id
         AND rt.revoked = false
     )
-  ORDER BY last_active_at DESC
+  ORDER BY 3 DESC
   LIMIT 50;
 $function$;
 

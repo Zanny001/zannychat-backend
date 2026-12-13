@@ -6,7 +6,7 @@
 BEGIN;
 
 -- 1. Per-user message hiding.
-CREATE TABLE public.message_hidden_for (
+CREATE TABLE IF NOT EXISTS public.message_hidden_for (
   message_id uuid NOT NULL
     REFERENCES public.messages(id) ON DELETE CASCADE,
   user_id uuid NOT NULL
@@ -20,14 +20,41 @@ ALTER TABLE public.message_hidden_for ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.message_hidden_for FROM PUBLIC, anon, authenticated;
 GRANT SELECT ON public.message_hidden_for TO authenticated;
 
+DROP POLICY IF EXISTS "Users can read their own message hides"
+  ON public.message_hidden_for;
 CREATE POLICY "Users can read their own message hides"
   ON public.message_hidden_for
   FOR SELECT
   TO authenticated
   USING (user_id = (SELECT auth.uid()));
 
+-- Ensure the narrowly scoped membership helper exists even when this
+-- historical timestamped migration is applied without the numbered repair.
+CREATE SCHEMA IF NOT EXISTS private;
+REVOKE ALL ON SCHEMA private FROM PUBLIC, anon, authenticated;
+GRANT USAGE ON SCHEMA private TO authenticated;
+
+CREATE OR REPLACE FUNCTION private.is_conversation_member(p_conversation_id uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $function$
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.conversation_participants AS cp
+    WHERE cp.conversation_id = p_conversation_id
+      AND cp.user_id = (SELECT auth.uid())
+  );
+$function$;
+REVOKE ALL ON FUNCTION private.is_conversation_member(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION private.is_conversation_member(uuid) TO authenticated;
+
 -- 2. Replace only the existing messages SELECT policy.
-DROP POLICY "Members can read messages in their conversations"
+DROP POLICY IF EXISTS "Members can read messages in their conversations"
+  ON public.messages;
+DROP POLICY IF EXISTS "Members can read visible messages in their conversations"
   ON public.messages;
 
 CREATE POLICY "Members can read visible messages in their conversations"

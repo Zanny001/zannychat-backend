@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const root = path.join(__dirname, '..');
-const migration = fs.readFileSync(path.join(root, 'supabase/migrations/20261209110500_live_creator_revenue_share_tiers.sql'), 'utf8');
+const migration = fs.readFileSync(path.join(root, 'supabase/migrations/20261209131427_live_creator_revenue_share_tiers.sql'), 'utf8');
 const route = fs.readFileSync(path.join(root, 'src/routes/liveCreatorRewardPolicy.js'), 'utf8');
 const earnings = fs.readFileSync(path.join(root, 'src/routes/liveCreatorEarnings.js'), 'utf8');
 

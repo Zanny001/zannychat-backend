@@ -102,6 +102,12 @@ jobs:
           yarn run test:status-media-migration
           yarn run test:status-video-migration
 
+      - name: Run deferred Status feature-gate and contract tests
+        run: |
+          yarn run test:status-collaboration
+          yarn run test:status-activity-push
+          yarn run test:status-verified-publisher
+
       - name: Run independent administrator authentication tests
         run: |
           yarn run test:independent-admin-auth

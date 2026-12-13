@@ -37,6 +37,16 @@ async function canModerateChannel(channel, userId) {
   return isChannelModerator(channel.id, userId);
 }
 
+function isSafeChannelStatusMediaPath(row) {
+  if (!row?.id || !row?.user_id || !row?.media_path || row.media_path === 'pending') return false;
+  const extension = String(row.media_path).split('.').pop().toLowerCase();
+  if (row.media_kind === 'image') return ['jpg','png','webp','gif','heic','heif'].includes(extension)
+    && row.media_path === `${row.user_id}/${row.id}/photo.${extension}`;
+  if (row.media_kind === 'video') return ['mp4','mov'].includes(extension)
+    && row.media_path === `${row.user_id}/${row.id}/video.${extension}`;
+  return false;
+}
+
 // Channel directory returns public channels plus private channels the signed-in user owns or has joined.
 router.get('/', async (req, res) => {
   if (!supabaseAdmin) return unavailable(res);
@@ -155,7 +165,7 @@ router.patch('/:channelId/posts/:postId', async (req, res) => {
   const { data: post, error } = await supabaseAdmin.from('channel_posts')
     .update({ body, edited_at: new Date().toISOString() })
     .eq('id', req.params.postId).eq('channel_id', channel.id)
-    .select('id, channel_id, author_id, body, created_at, edited_at, is_pinned').maybeSingle();
+    .select('id, channel_id, author_id, body, created_at, edited_at, is_pinned, status_id').maybeSingle();
   if (error) return res.status(500).json({ error: 'Unable to edit channel post' });
   if (!post) return res.status(404).json({ error: 'Channel post not found' });
   return res.json({ post });
@@ -276,7 +286,7 @@ router.get('/discover/feed', async (req, res) => {
   )));
 
   let query = supabaseAdmin.from('channel_posts')
-    .select('id, channel_id, author_id, body, created_at, is_pinned, channels!inner(title, is_private)')
+    .select('id, channel_id, author_id, body, created_at, is_pinned, status_id, channels!inner(title, is_private)')
     .eq('channels.is_private', false)
     .order('created_at', { ascending: false })
     .order('id', { ascending: false })
@@ -313,6 +323,44 @@ router.get('/discover/feed', async (req, res) => {
   });
   if (statsError) return res.status(500).json({ error: 'Unable to load community feed statistics' });
   const statsByPostId = new Map((stats || []).map((item) => [item.post_id, item]));
+  const statusSharesEnabled = String(process.env.STATUS_VERIFIED_PUBLISHER_ENABLED || '').trim().toLowerCase() === 'true';
+  const statusIds = statusSharesEnabled ? [...new Set(visiblePosts.map((post) => post.status_id).filter(Boolean))] : [];
+  const statusShareById = new Map();
+  if (statusIds.length) {
+    const now = new Date().toISOString();
+    const { data: statusRows, error: statusError } = await supabaseAdmin.from('status_updates')
+      .select('id,user_id,text,media_kind,media_path,created_at,expires_at')
+      .in('id', statusIds).eq('audience', 'public').is('scheduled_at', null).gt('expires_at', now);
+    if (statusError) return res.status(503).json({ error: 'Unable to verify shared Status content' });
+    const owners = [...new Set((statusRows || []).map((row) => row.user_id))];
+    const { data: preferences, error: preferenceError } = owners.length
+      ? await supabaseAdmin.from('status_discovery_preferences').select('user_id').in('user_id', owners).eq('discoverable', true)
+      : { data: [], error: null };
+    if (preferenceError) return res.status(503).json({ error: 'Unable to verify shared Status privacy' });
+    const discoverable = new Set((preferences || []).map((row) => row.user_id));
+    const { data: verifiedRows, error: verifiedError } = owners.length
+      ? await supabaseAdmin.from('creator_verified_publishers').select('user_id,applicant_type,display_name,business_name').in('user_id', owners)
+      : { data: [], error: null };
+    if (verifiedError) return res.status(503).json({ error: 'Unable to verify publisher badge status' });
+    const verifiedById = new Map((verifiedRows || []).map((row) => [row.user_id, {
+      applicantType: row.applicant_type, displayName: row.display_name, businessName: row.business_name,
+    }]));
+    const eligible = (statusRows || []).filter((row) => discoverable.has(row.user_id));
+    const visibility = await Promise.all(eligible.map(async (row) => {
+      const { data, error: visibilityError } = await supabaseAdmin.rpc('get_status_report_target', { p_status_id: row.id, p_viewer_id: req.user.id });
+      if (visibilityError) return { error: visibilityError };
+      const target = Array.isArray(data) ? data[0] : null;
+      if (target?.owner_id !== row.user_id) return null;
+      let mediaUrl = null;
+      if (isSafeChannelStatusMediaPath(row)) {
+        const { data: signed, error: signedError } = await supabaseAdmin.storage.from('status-media').createSignedUrl(row.media_path, 300);
+        if (!signedError) mediaUrl = signed?.signedUrl || null;
+      }
+      return { id: row.id, text: row.text, mediaKind: row.media_kind, mediaUrl, createdAt: row.created_at, expiresAt: row.expires_at, creatorId: row.user_id, verifiedPublisher: verifiedById.get(row.user_id) || null };
+    }));
+    if (visibility.some((item) => item?.error)) return res.status(503).json({ error: 'Unable to verify shared Status visibility' });
+    for (const item of visibility.filter(Boolean)) statusShareById.set(item.id, item);
+  }
 
   return res.json({
     posts: visiblePosts.map((post) => {
@@ -322,6 +370,7 @@ router.get('/discover/feed', async (req, res) => {
         channelId: post.channel_id,
         channelTitle: post.channels?.title || 'Community',
         body: post.body,
+        statusShare: post.status_id ? (statusShareById.get(post.status_id) || null) : null,
         created_at: post.created_at,
         is_pinned: Boolean(post.is_pinned),
         reactionCounts: itemStats?.reaction_counts && typeof itemStats.reaction_counts === 'object' ? itemStats.reaction_counts : {},
@@ -348,7 +397,7 @@ router.get('/:channelId/posts', async (req, res) => {
   if (subscriptionError || moderatorError) return res.status(500).json({ error: 'Unable to load channel permissions' });
   const channel = { ...channelRow, subscribed: Boolean(subscription), isModerator: Boolean(subscription && moderator) };
   const pageSize = 100;
-  let query = supabaseAdmin.from('channel_posts').select('id, channel_id, author_id, body, created_at, edited_at, is_pinned').eq('channel_id', channel.id).order('created_at', { ascending: false }).order('id', { ascending: false }).limit(pageSize + 1);
+  let query = supabaseAdmin.from('channel_posts').select('id, channel_id, author_id, body, created_at, edited_at, is_pinned, status_id').eq('channel_id', channel.id).order('created_at', { ascending: false }).order('id', { ascending: false }).limit(pageSize + 1);
   const beforeCreatedAt = typeof req.query.beforeCreatedAt === 'string' ? req.query.beforeCreatedAt : '';
   const beforeId = typeof req.query.beforeId === 'string' ? req.query.beforeId : '';
   if (beforeCreatedAt || beforeId) {
@@ -380,10 +429,52 @@ router.get('/:channelId/posts', async (req, res) => {
   });
   if (statsError) return res.status(500).json({ error: 'Unable to load channel post statistics' });
   const statsByPostId = new Map((postStats || []).map((stats) => [stats.post_id, stats]));
+  const statusSharesEnabled = String(process.env.STATUS_VERIFIED_PUBLISHER_ENABLED || '').trim().toLowerCase() === 'true';
+  const statusIds = statusSharesEnabled ? [...new Set((posts || []).map((post) => post.status_id).filter(Boolean))] : [];
+  const statusShareById = new Map();
+  if (statusIds.length) {
+    const now = new Date().toISOString();
+    const { data: statusRows, error: statusError } = await supabaseAdmin.from('status_updates')
+      .select('id,user_id,text,media_kind,media_path,created_at,expires_at')
+      .in('id', statusIds).eq('audience', 'public').is('scheduled_at', null).gt('expires_at', now);
+    if (statusError) return res.status(503).json({ error: 'Unable to verify shared Status content' });
+    const owners = [...new Set((statusRows || []).map((row) => row.user_id))];
+    const { data: preferences, error: preferenceError } = owners.length
+      ? await supabaseAdmin.from('status_discovery_preferences').select('user_id').in('user_id', owners).eq('discoverable', true)
+      : { data: [], error: null };
+    if (preferenceError) return res.status(503).json({ error: 'Unable to verify shared Status privacy' });
+    const discoverable = new Set((preferences || []).map((row) => row.user_id));
+    const { data: verifiedRows, error: verifiedError } = owners.length
+      ? await supabaseAdmin.from('creator_verified_publishers').select('user_id,applicant_type,display_name,business_name').in('user_id', owners)
+      : { data: [], error: null };
+    if (verifiedError) return res.status(503).json({ error: 'Unable to verify publisher badge status' });
+    const verifiedById = new Map((verifiedRows || []).map((row) => [row.user_id, {
+      applicantType: row.applicant_type, displayName: row.display_name, businessName: row.business_name,
+    }]));
+    const eligible = (statusRows || []).filter((row) => discoverable.has(row.user_id));
+    const visibility = await Promise.all(eligible.map(async (row) => {
+      const { data, error: visibilityError } = await supabaseAdmin.rpc('get_status_report_target', {
+        p_status_id: row.id, p_viewer_id: req.user.id,
+      });
+      if (visibilityError) return { error: visibilityError };
+      const target = Array.isArray(data) ? data[0] : null;
+      if (target?.owner_id !== row.user_id) return null;
+      let mediaUrl = null;
+      if (isSafeChannelStatusMediaPath(row)) {
+        const { data: signed, error: signedError } = await supabaseAdmin.storage.from('status-media').createSignedUrl(row.media_path, 300);
+        if (!signedError) mediaUrl = signed?.signedUrl || null;
+      }
+      return { id: row.id, text: row.text, mediaKind: row.media_kind, mediaUrl,
+        createdAt: row.created_at, expiresAt: row.expires_at, creatorId: row.user_id, verifiedPublisher: verifiedById.get(row.user_id) || null };
+    }));
+    if (visibility.some((item) => item?.error)) return res.status(503).json({ error: 'Unable to verify shared Status visibility' });
+    for (const item of visibility.filter(Boolean)) statusShareById.set(item.id, item);
+  }
   return res.json({ channel, nextCursor, hasMore, posts: (posts || []).map((post) => {
     const stats = statsByPostId.get(post.id);
     return {
       ...post,
+      statusShare: post.status_id ? (statusShareById.get(post.status_id) || null) : null,
       reactionCounts: stats?.reaction_counts && typeof stats.reaction_counts === 'object' ? stats.reaction_counts : {},
       myReaction: typeof stats?.my_reaction === 'string' ? stats.my_reaction : null,
       commentCount: Number.isSafeInteger(Number(stats?.comment_count)) ? Number(stats.comment_count) : 0,
@@ -411,6 +502,29 @@ router.put('/:channelId/posts/:postId/reaction', async (req, res) => {
   const { error } = await supabaseAdmin.from('channel_post_reactions').upsert({ post_id: post.id, user_id: req.user.id, emoji, updated_at: new Date().toISOString() }, { onConflict: 'post_id,user_id' });
   if (error) return res.status(500).json({ error: 'Unable to save reaction' });
   return res.json({ postId: post.id, myReaction: emoji });
+});
+
+router.post('/:channelId/status-shares', async (req, res) => {
+  if (String(process.env.STATUS_VERIFIED_PUBLISHER_ENABLED || '').trim().toLowerCase() !== 'true') {
+    return res.status(404).json({ error: 'Status sharing is not available yet' });
+  }
+  if (!supabaseAdmin) return unavailable(res);
+  const statusId = typeof req.body?.statusId === 'string' ? req.body.statusId : '';
+  const caption = typeof req.body?.caption === 'string' ? req.body.caption.trim() : null;
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  if (!uuid.test(statusId) || (caption !== null && caption.length > 1000)) {
+    return res.status(400).json({ error: 'Provide a valid Status and a caption of up to 1,000 characters.' });
+  }
+  const { data, error } = await supabaseAdmin.rpc('create_status_channel_share', {
+    p_actor_id: req.user.id, p_status_id: statusId, p_channel_id: req.params.channelId, p_caption: caption,
+  });
+  if (error?.code === '42501') return res.status(403).json({ error: error.message || 'This Status cannot be shared to the channel.' });
+  if (error?.code === '22023') return res.status(400).json({ error: 'Invalid Status share request.' });
+  if (error) {
+    console.error('[channels] Status share failed:', error.message || error);
+    return res.status(503).json({ error: 'Unable to share this Status to the channel.' });
+  }
+  return res.status(201).json({ post: data });
 });
 
 router.post('/:channelId/posts', async (req, res) => {

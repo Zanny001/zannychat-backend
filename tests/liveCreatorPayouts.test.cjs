@@ -12,7 +12,7 @@ const partnerMigration = fs.readFileSync(
   'utf8',
 );
 const migration = fs.readFileSync(
-  path.join(__dirname, '../supabase/migrations/20261123190000_live_creator_payout_reservations.sql'),
+  path.join(__dirname, '../supabase/migrations/20261123120046_live_creator_payout_reservations_20261123190000.sql'),
   'utf8',
 );
 

@@ -4,7 +4,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const route = fs.readFileSync(path.join(__dirname, '../src/routes/liveCreatorRewardPolicy.js'), 'utf8');
-const migration = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261124020000_live_creator_reward_policy_admin.sql'), 'utf8');
+const migration = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261124064825_live_creator_reward_policy_admin.sql'), 'utf8');
+const draftAuditMigration = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261210152805_audit_live_creator_standard_policy_draft.sql'), 'utf8');
 const index = fs.readFileSync(path.join(__dirname, '../src/index.js'), 'utf8');
 
 test('reward policy access is resolved through platform finance RBAC, not a duplicate UUID allowlist', () => {
@@ -39,4 +40,12 @@ test('reward rule changes are recorded in a service-role-only append-only audit'
 
 test('reward policy admin route is mounted behind authentication', () => {
   assert.match(index, /app\.use\('\/live\/admin\/reward-policy', liveCreatorRewardPolicyRouter\)/);
+});
+
+
+test('the production draft audit uses a real Auth administrator but remains replay-safe without one locally', () => {
+  assert.match(draftAuditMigration, /join auth\.users u on u\.id = s\.user_id/i);
+  assert.match(draftAuditMigration, /if v_admin_count = 0 then\s+return;/i);
+  assert.match(draftAuditMigration, /if v_admin_count <> 1 then[\s\S]*ambiguous enabled super administrator/i);
+  assert.match(draftAuditMigration, /insert into public\.live_creator_reward_rule_audit/);
 });

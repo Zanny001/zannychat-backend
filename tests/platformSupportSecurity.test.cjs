@@ -7,11 +7,11 @@ const root = path.resolve(__dirname, '..');
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 const customerRoute = read('src/routes/support.js');
 const adminRoute = read('src/routes/platformAdmin.js');
-const baseMigration = read('supabase/migrations/20261209165500_platform_support_case_management.sql');
-const assigneeMigration = read('supabase/migrations/20261209165600_support_assignee_directory.sql');
-const timelineMigration = read('supabase/migrations/20261209165700_support_case_timeline.sql');
-const retentionMigration = read('supabase/migrations/20261209165800_support_message_author_retention.sql');
-const metricsMigration = read('supabase/migrations/20261209165900_support_response_metrics.sql');
+const baseMigration = read('supabase/migrations/20261209165638_platform_support_case_management.sql');
+const assigneeMigration = read('supabase/migrations/20261209165926_support_assignee_directory.sql');
+const timelineMigration = read('supabase/migrations/20261209170728_support_case_timeline.sql');
+const retentionMigration = read('supabase/migrations/20261209171425_support_message_author_retention.sql');
+const metricsMigration = read('supabase/migrations/20261209171612_support_response_metrics.sql');
 const migrations = [baseMigration, assigneeMigration, timelineMigration, retentionMigration, metricsMigration].join('\n');
 
 test('customer support APIs require authentication, bind ownership to the verified actor and rate-limit intake', () => {

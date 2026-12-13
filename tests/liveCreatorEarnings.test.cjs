@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const route = fs.readFileSync(path.join(__dirname, '../src/routes/liveCreatorEarnings.js'), 'utf8');
 const index = fs.readFileSync(path.join(__dirname, '../src/index.js'), 'utf8');
 const migration = fs.readFileSync(
-  path.join(__dirname, '../supabase/migrations/20261123180000_live_creator_reward_accrual.sql'),
+  path.join(__dirname, '../supabase/migrations/20261123120044_live_creator_reward_accrual_20261123180000.sql'),
   'utf8',
 );
 

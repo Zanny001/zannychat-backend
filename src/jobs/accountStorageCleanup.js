@@ -1,4 +1,4 @@
-const PERSONAL_BUCKETS = ['avatars', 'private-avatars', 'status-media', 'live-replays'];
+const PERSONAL_BUCKETS = ['avatars', 'private-avatars', 'status-media', 'status-archive', 'live-replays'];
 const REMOVE_BATCH_SIZE = 100;
 let workerRunning = false;
 let legacyLeaseWarningLogged = false;

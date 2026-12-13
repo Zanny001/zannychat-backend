@@ -5,7 +5,7 @@ const path = require('node:path');
 const worker = require('../src/jobs/liveStreamTimeoutWorker');
 
 const migration = fs.readFileSync(
-  path.join(__dirname, '../supabase/migrations/20261119220000_live_stream_hard_timeout.sql'),
+  path.join(__dirname, '../supabase/migrations/20261119220130_live_stream_hard_timeout.sql'),
   'utf8',
 );
 const leaseMigration = fs.readFileSync(

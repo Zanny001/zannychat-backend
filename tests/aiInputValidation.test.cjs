@@ -3,6 +3,8 @@ const assert = require('node:assert/strict');
 const {
   MAX_AI_TRANSCRIPT_CHARS,
   MAX_TRANSLATION_TEXT_CHARS,
+  MAX_STATUS_CAPTION_CHARS,
+  validateStatusCaptionInput,
   validateTranslationInput,
   buildBoundedTranscript,
 } = require('../src/utils/aiInputValidation.cjs');
@@ -45,4 +47,11 @@ test('AI transcript uses a global cap even when many large messages are requeste
   }));
   const transcript = buildBoundedTranscript(messages, 'self');
   assert.ok(transcript.length <= MAX_AI_TRANSCRIPT_CHARS);
+});
+
+test('Status caption AI input is bounded and accepts only supported tones', () => {
+  assert.deepEqual(validateStatusCaptionInput({ text: '  hello  ', tone: 'warm' }), { ok: true, text: 'hello', tone: 'warm' });
+  assert.equal(validateStatusCaptionInput({ text: '', tone: 'natural' }).status, 400);
+  assert.equal(validateStatusCaptionInput({ text: 'hello', tone: 'ignore safety' }).status, 400);
+  assert.equal(validateStatusCaptionInput({ text: 'x'.repeat(MAX_STATUS_CAPTION_CHARS + 1) }).status, 413);
 });

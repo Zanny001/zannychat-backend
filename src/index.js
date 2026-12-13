@@ -18,11 +18,19 @@ const { startLiveReplayWorker } = require('./jobs/liveReplayWorker');
 const { startLiveEventReminderWorker } = require('./jobs/liveEventReminders');
 const { startLiveEventInviteDeliveryWorker } = require('./jobs/liveEventInviteDeliveries');
 const { startLiveStreamInviteDeliveryWorker } = require('./jobs/liveStreamInviteDeliveries');
+const { startStatusCollaborationInviteDeliveryWorker } = require('./jobs/statusCollaborationInviteDeliveries');
+const { startStatusActivityPushDeliveryWorker } = require('./jobs/statusActivityPushDeliveries');
 const { startLiveStreamTimeoutWarningWorker } = require('./jobs/liveStreamTimeoutWorker');
 const { startLivePayoutReconciliationWorker } = require('./jobs/livePayoutReconciliationWorker');
 const { startLivePkBattleSettlementWorker } = require('./jobs/livePkBattleSettlementWorker');
 const linkPreviewRouter = require('./routes/linkPreview');
 const safetyRouter = require('./routes/safety');
+const statusSchedulingRouter = require('./routes/statusScheduling');
+const statusArchiveRouter = require('./routes/statusArchive');
+const statusDiscoveryRouter = require('./routes/statusDiscovery');
+const statusCollaborationRouter = require('./routes/statusCollaboration');
+const creatorVerificationRouter = require('./routes/creatorVerification');
+const platformCreatorVerificationRouter = require('./routes/platformCreatorVerification');
 const supportRouter = require('./routes/support');
 const accountRouter = require('./routes/account');
 const channelsRouter = require('./routes/channels');
@@ -180,6 +188,54 @@ function startAccountStorageCleanupWorker() {
   return timer;
 }
 
+function startStatusArchiveRetentionWorker() {
+  const { supabaseAdmin } = require('./config/supabaseAdmin');
+  if (!supabaseAdmin) return null;
+  const { runStatusArchiveRetentionCleanup } = require('./jobs/statusArchiveRetention');
+  let running = false;
+  const tick = async () => {
+    if (running) return;
+    running = true;
+    try {
+      const summary = await runStatusArchiveRetentionCleanup({ admin: supabaseAdmin, limit: 100 });
+      if (summary.cleaned || summary.failed) console.info('[status-archive] retention cleanup', summary);
+    } catch (error) {
+      console.error('[status-archive] retention worker failed:', error.message || error);
+    } finally {
+      running = false;
+    }
+  };
+  const timer = setInterval(tick, 6 * 60 * 60 * 1000);
+  timer.unref?.();
+  const warmup = setTimeout(tick, 60_000);
+  warmup.unref?.();
+  return timer;
+}
+
+function startScheduledStatusWorker() {
+  const { supabaseAdmin } = require('./config/supabaseAdmin');
+  if (!supabaseAdmin) return null;
+  const { runScheduledStatusDelivery } = require('./jobs/scheduledStatuses');
+  let running = false;
+  const tick = async () => {
+    if (running) return;
+    running = true;
+    try {
+      const summary = await runScheduledStatusDelivery({ admin: supabaseAdmin, limit: 50 });
+      if (summary.published) console.info('[status-scheduling] published due statuses', summary);
+    } catch (error) {
+      console.error('[status-scheduling] worker failed:', error.message || error);
+    } finally {
+      running = false;
+    }
+  };
+  const timer = setInterval(tick, 30_000);
+  timer.unref?.();
+  const warmup = setTimeout(tick, 10_000);
+  warmup.unref?.();
+  return timer;
+}
+
 function startCallInvitationWorker() {
   const { supabaseAdmin } = require('./config/supabaseAdmin');
   if (!supabaseAdmin) return null;
@@ -204,6 +260,10 @@ function startCallInvitationWorker() {
 }
 
 const app = express();
+
+function isFeatureEnabled(name) {
+  return String(process.env[name] || '').trim().toLowerCase() === 'true';
+}
 
 // This is a JSON API, not a document host. Disable Express fingerprinting
 // and apply conservative browser security headers without adding a runtime
@@ -277,6 +337,18 @@ app.use('/conversations', conversationsRouter);
 app.use('/ai', aiRouter);
 app.use('/link-preview', linkPreviewRouter);
 app.use('/safety', safetyRouter);
+if (isFeatureEnabled('STATUS_SCHEDULING_ENABLED')) app.use('/status/scheduled', statusSchedulingRouter);
+if (isFeatureEnabled('STATUS_ARCHIVE_ENABLED')) app.use('/status/archive', statusArchiveRouter);
+if (isFeatureEnabled('STATUS_PUBLIC_DISCOVERY_ENABLED') && isFeatureEnabled('STATUS_REPORTS_ENABLED')) {
+  app.use('/status/discovery', statusDiscoveryRouter);
+}
+if (isFeatureEnabled('STATUS_COLLABORATION_ENABLED')) {
+  app.use('/status/collaboration', statusCollaborationRouter);
+}
+if (isFeatureEnabled('STATUS_VERIFIED_PUBLISHER_ENABLED')) {
+  app.use('/creator-verification', creatorVerificationRouter);
+  app.use('/admin/creator-verification', platformCreatorVerificationRouter);
+}
 app.use('/support', supportRouter);
 app.use('/account', accountRouter);
 app.use('/channels', channelsRouter);
@@ -329,6 +401,8 @@ if (require.main === module) {
   app.listen(PORT, () => {
     console.log(`ZannyChat backend listening on port ${PORT}`);
     startCallInvitationWorker();
+    if (String(process.env.STATUS_SCHEDULING_ENABLED || '').trim().toLowerCase() === 'true') startScheduledStatusWorker();
+    if (String(process.env.STATUS_ARCHIVE_ENABLED || '').trim().toLowerCase() === 'true') startStatusArchiveRetentionWorker();
     startCallEndNotificationWorker();
     startGroupCallMediaCleanupWorker();
     startMediaParticipantHeartbeatCleanupWorker();
@@ -336,6 +410,8 @@ if (require.main === module) {
     startAccountStorageCleanupWorker();
     startLiveReplayWorker();
     startLiveEventReminderWorker();
+    if (isFeatureEnabled('STATUS_COLLABORATION_ENABLED')) startStatusCollaborationInviteDeliveryWorker();
+    if (isFeatureEnabled('STATUS_ACTIVITY_PUSH_OUTBOX_ENABLED')) startStatusActivityPushDeliveryWorker();
     if (String(process.env.LIVE_EVENT_INVITE_OUTBOX_ENABLED || '').trim().toLowerCase() === 'true') {
       startLiveEventInviteDeliveryWorker();
     }

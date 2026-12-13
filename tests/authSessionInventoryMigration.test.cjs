@@ -31,3 +31,9 @@ test('session inventory RPC is authenticated-only', () => {
   assert.match(migration, /GRANT EXECUTE ON FUNCTION public\.list_my_auth_sessions\(\) TO authenticated/);
   assert.doesNotMatch(migration, /GRANT EXECUTE ON FUNCTION public\.list_my_auth_sessions\(\) TO anon/);
 });
+
+test('session inventory orders by the selected activity expression without a missing auth.sessions column', () => {
+  assert.match(migration, /coalesce\(s\.refreshed_at[\s\S]*s\.updated_at[\s\S]*s\.created_at\)/i);
+  assert.match(migration, /order by 3 desc/i);
+  assert.doesNotMatch(migration, /order by last_active_at desc/i);
+});
