@@ -39,6 +39,8 @@ test('moderator assignments survive stale-disconnect rejoin and removed particip
 test('host cannot abandon an active room while other participants remain', () => {
   assert.match(migration, /host must transfer ownership or end the call before leaving/);
   assert.match(migration, /OLD\.role = 'host'/);
+  assert.match(migration, /r\.source_call_id IS NULL/);
+  assert.match(migration, /group_call_one_joined_host_per_room_idx/);
 });
 
 test('moderation state is returned only to connected participants and preserves legacy participantIds', () => {
