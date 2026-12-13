@@ -95,7 +95,7 @@
     "test:status-discovery": "node --test tests/statusPublicDiscovery.test.cjs tests/statusCollaboration.test.cjs tests/statusCollaborationInviteDeliveries.test.cjs",
     "test:status-collaboration": "node --test tests/statusCollaboration.test.cjs tests/statusCollaborationInviteDeliveries.test.cjs",
     "test:status-activity-push": "node --test tests/statusActivityPushNotifications.test.cjs tests/statusActivityPushDeliveries.test.cjs",
-    "test:status-verified-publisher": "node --test tests/statusVerifiedPublisherAndCommunityShares.test.cjs"
+    "test:status-verified-publisher": "node --test tests/statusVerifiedPublisherAndCommunityShares.test.cjs tests/channelStatusShareCompatibilityMigration.test.cjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.45.0",
