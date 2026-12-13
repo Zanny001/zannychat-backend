@@ -481,4 +481,6 @@ router.post('/:roomId/end', async (req, res) => {
   }
 });
 
+router.use('/:roomId/moderation', require('./groupCallModeration'));
+
 module.exports = router;
