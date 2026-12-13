@@ -22,11 +22,18 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - name: Regenerate lockfile for patched dependency graph
-        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-      - run: npm ci
-      - name: Enforce moderate dependency audit
-        run: npm audit --audit-level=moderate
+      - name: Regenerate npm and Yarn lockfiles for patched dependency graph
+        run: |
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          yarn install --ignore-scripts --non-interactive
+      - name: Verify npm lockfile install and moderate audit
+        run: |
+          npm ci
+          npm audit --audit-level=moderate
+      - name: Verify Yarn lockfile install and moderate audit
+        run: |
+          yarn install --frozen-lockfile --non-interactive
+          yarn audit --level moderate
       - name: Verify patched dependency versions
         run: |
           npm ls jest glob qs
@@ -61,8 +68,8 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add package-lock.json
+          git add package-lock.json yarn.lock
           if ! git diff --cached --quiet; then
-            git commit -m "chore(deps): lock patched backend dependency graph"
+            git commit -m "chore(deps): lock patched npm and Yarn dependency graphs"
             git push origin HEAD:security/enforce-moderate-dependency-audit-20261213
           fi
