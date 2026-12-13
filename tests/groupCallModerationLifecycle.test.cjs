@@ -47,6 +47,7 @@ test('moderation state is returned only to connected participants and preserves 
   assert.match(route, /Only connected participants can manage room state/);
   assert.match(route, /participantIds:/);
   assert.match(route, /viewerRole:/);
+  assert.match(route, /capacity: access\\.room\\.max_participants/);
   assert.match(mount, /groupCallModeration/);
 });
 
