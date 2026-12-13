@@ -60,11 +60,20 @@ test('host handoff frees the unique host slot before assigning it to the new hos
   assert.ok(roomUpdate > promote);
 });
 
+test('host and moderators can dismiss hand requests within role hierarchy', () => {
+  assert.match(migration, /FUNCTION public\.dismiss_group_call_hand/);
+  assert.match(migration, /v_actor_role NOT IN \('host','moderator'\)/);
+  assert.match(migration, /v_actor_role = 'moderator' AND v_target_role <> 'member'/);
+  assert.match(route, /router\.post\('\/hand\/:userId\/dismiss'/);
+  assert.match(route, /Only the host or a moderator can manage the hand queue/);
+});
+
 test('all privileged moderation RPCs are service-role-only', () => {
   for (const fn of [
     'set_group_call_hand_raised(uuid, uuid, boolean)',
     'set_group_call_moderator(uuid, uuid, uuid, boolean)',
     'transfer_group_call_host(uuid, uuid, uuid)',
+    'dismiss_group_call_hand(uuid, uuid, uuid)',
     'join_group_call_room(uuid, uuid)',
   ]) {
     assert.ok(migration.includes(`REVOKE ALL ON FUNCTION public.${fn} FROM PUBLIC, anon, authenticated`));
