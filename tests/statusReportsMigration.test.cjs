@@ -14,6 +14,8 @@ test('status report target is resolved through the authenticated viewer policy R
   const end = route.indexOf("\n});", start);
   assert.ok(start >= 0 && end > start);
   const handler = route.slice(start, end);
+  assert.ok(handler.includes("process.env.STATUS_REPORTS_ENABLED"));
+  assert.ok(handler.includes('Status reporting is not available yet'));
   assert.ok(handler.includes('statusId'));
   assert.ok(handler.includes("supabaseAdmin.rpc('get_status_report_target'"));
   assert.ok(handler.includes('p_status_id: statusId'));
