@@ -323,7 +323,8 @@ router.get('/discover/feed', async (req, res) => {
   });
   if (statsError) return res.status(500).json({ error: 'Unable to load community feed statistics' });
   const statsByPostId = new Map((stats || []).map((item) => [item.post_id, item]));
-  const statusIds = [...new Set(visiblePosts.map((post) => post.status_id).filter(Boolean))];
+  const statusSharesEnabled = String(process.env.STATUS_VERIFIED_PUBLISHER_ENABLED || '').trim().toLowerCase() === 'true';
+  const statusIds = statusSharesEnabled ? [...new Set(visiblePosts.map((post) => post.status_id).filter(Boolean))] : [];
   const statusShareById = new Map();
   if (statusIds.length) {
     const now = new Date().toISOString();
@@ -428,7 +429,8 @@ router.get('/:channelId/posts', async (req, res) => {
   });
   if (statsError) return res.status(500).json({ error: 'Unable to load channel post statistics' });
   const statsByPostId = new Map((postStats || []).map((stats) => [stats.post_id, stats]));
-  const statusIds = [...new Set((posts || []).map((post) => post.status_id).filter(Boolean))];
+  const statusSharesEnabled = String(process.env.STATUS_VERIFIED_PUBLISHER_ENABLED || '').trim().toLowerCase() === 'true';
+  const statusIds = statusSharesEnabled ? [...new Set((posts || []).map((post) => post.status_id).filter(Boolean))] : [];
   const statusShareById = new Map();
   if (statusIds.length) {
     const now = new Date().toISOString();
@@ -503,6 +505,9 @@ router.put('/:channelId/posts/:postId/reaction', async (req, res) => {
 });
 
 router.post('/:channelId/status-shares', async (req, res) => {
+  if (String(process.env.STATUS_VERIFIED_PUBLISHER_ENABLED || '').trim().toLowerCase() !== 'true') {
+    return res.status(404).json({ error: 'Status sharing is not available yet' });
+  }
   if (!supabaseAdmin) return unavailable(res);
   const statusId = typeof req.body?.statusId === 'string' ? req.body.statusId : '';
   const caption = typeof req.body?.caption === 'string' ? req.body.caption.trim() : null;
