@@ -1,0 +1,61 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const migration = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261213180000_group_call_moderation_lifecycle.sql'), 'utf8');
+const route = fs.readFileSync(path.join(__dirname, '../src/routes/groupCallModeration.js'), 'utf8');
+const mount = fs.readFileSync(path.join(__dirname, '../src/routes/groupCalls.js'), 'utf8');
+
+test('group-call roles and lifecycle states include host, moderator, member, and removed', () => {
+  assert.match(migration, /role IN \('host','moderator','member'\)/);
+  assert.match(migration, /status IN \('invited','joined','left','declined','removed'\)/);
+  assert.match(migration, /removed_at/);
+  assert.match(migration, /removed_by/);
+});
+
+test('hand raising is durable, self-scoped, and only available to joined participants', () => {
+  assert.match(migration, /FUNCTION public\.set_group_call_hand_raised/);
+  assert.match(migration, /status = 'joined'/);
+  assert.match(route, /p_user_id: req\.user\.id, p_raised: raised/);
+  assert.match(route, /router\.post\('\/hand'/);
+});
+
+test('only the connected host can appoint moderators and transfer host ownership', () => {
+  assert.match(migration, /only the current host can appoint or remove moderators/);
+  assert.match(migration, /only the connected host can transfer ownership/);
+  assert.match(route, /access\.viewer\.role !== 'host'/);
+  assert.match(route, /router\.put\('\/moderators\/:userId'/);
+  assert.match(route, /router\.post\('\/host-transfer'/);
+});
+
+test('moderator assignments survive stale-disconnect rejoin and removed participants cannot rejoin', () => {
+  assert.match(migration, /WHEN v_existing_role = 'moderator' THEN 'moderator'/);
+  assert.match(migration, /v_existing_status = 'removed'/);
+  assert.match(migration, /v_removed_at IS NOT NULL/);
+  assert.match(migration, /OLD\.removed_at IS NOT NULL/);
+});
+
+test('host cannot abandon an active room while other participants remain', () => {
+  assert.match(migration, /host must transfer ownership or end the call before leaving/);
+  assert.match(migration, /OLD\.role = 'host'/);
+});
+
+test('moderation state is returned only to connected participants and preserves legacy participantIds', () => {
+  assert.match(route, /Only connected participants can manage room state/);
+  assert.match(route, /participantIds:/);
+  assert.match(route, /viewerRole:/);
+  assert.match(mount, /groupCallModeration/);
+});
+
+test('all privileged moderation RPCs are service-role-only', () => {
+  for (const fn of [
+    'set_group_call_hand_raised(uuid, uuid, boolean)',
+    'set_group_call_moderator(uuid, uuid, uuid, boolean)',
+    'transfer_group_call_host(uuid, uuid, uuid)',
+    'join_group_call_room(uuid, uuid)',
+  ]) {
+    assert.ok(migration.includes(`REVOKE ALL ON FUNCTION public.${fn} FROM PUBLIC, anon, authenticated`));
+    assert.ok(migration.includes(`GRANT EXECUTE ON FUNCTION public.${fn} TO service_role`));
+  }
+});
