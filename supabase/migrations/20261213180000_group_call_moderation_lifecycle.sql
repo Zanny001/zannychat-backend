@@ -180,9 +180,13 @@ BEGIN
     RAISE EXCEPTION 'choose another connected participant' USING ERRCODE = '42501';
   END IF;
 
+  -- Release the unique joined-host slot before assigning it to the recipient.
   UPDATE public.group_call_participants
-     SET role = CASE WHEN user_id = p_actor_user_id THEN 'moderator' ELSE 'host' END
-   WHERE room_id = p_room_id AND user_id IN (p_actor_user_id, p_target_user_id);
+     SET role = 'moderator'
+   WHERE room_id = p_room_id AND user_id = p_actor_user_id;
+  UPDATE public.group_call_participants
+     SET role = 'host'
+   WHERE room_id = p_room_id AND user_id = p_target_user_id;
   UPDATE public.group_call_rooms SET host_user_id = p_target_user_id
    WHERE id = p_room_id;
   RETURN p_target_user_id;
