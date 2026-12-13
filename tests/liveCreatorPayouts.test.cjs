@@ -59,3 +59,14 @@ test('legacy Paystack webhook remains scoped to old Paystack payouts', () => {
   assert.match(webhook, /payout\.provider !== 'paystack'/);
   assert.match(route, /provider: 'zannypay'/);
 });
+
+test('read-only bank directory remains available while payout submission release gate is closed', () => {
+  const bankRoute = route.slice(
+    route.indexOf("router.get('/banks'"),
+    route.indexOf("router.get('/beneficiaries'"),
+  );
+  assert.match(bankRoute, /if \(!isZannyPayPartnerConfigured\(\)\)/);
+  assert.doesNotMatch(bankRoute, /ZANNYPAY_PARTNER_API_ENABLED/);
+  assert.match(bankRoute, /zannyPayPartnerRequest\('\/partner\/banks'\)/);
+  assert.match(partnerClient, /url\.hostname === 'zannypay-backend\.onrender\.com'/);
+});
