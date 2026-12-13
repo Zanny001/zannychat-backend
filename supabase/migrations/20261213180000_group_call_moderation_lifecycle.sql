@@ -314,7 +314,7 @@ BEGIN
 
   SELECT role INTO v_actor_role FROM public.group_call_participants
    WHERE room_id = p_room_id AND user_id = p_actor_user_id AND status = 'joined';
-  IF v_actor_role NOT IN ('host','moderator') THEN
+  IF v_actor_role IS NULL OR v_actor_role NOT IN ('host','moderator') THEN
     RAISE EXCEPTION 'only the host or a moderator can manage the hand queue' USING ERRCODE = '42501';
   END IF;
 
