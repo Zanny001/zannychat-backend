@@ -87,6 +87,46 @@ test('warning worker releases failed pushes for retry and keeps successful claim
   ]);
 });
 
+test('legacy production claim RPC stays quiet when lease acknowledgement RPCs are not deployed', async () => {
+  const calls = [];
+  const infos = [];
+  const errors = [];
+  const originalInfo = console.info;
+  const originalError = console.error;
+  let sends = 0;
+  console.info = (...args) => infos.push(args);
+  console.error = (...args) => errors.push(args);
+  try {
+    const summary = await worker.runLiveStreamTimeoutWarnings({
+      admin: {
+        rpc: async (name, args) => {
+          calls.push({ name, args });
+          if (name === 'claim_live_stream_timeout_warnings') {
+            return { data: [
+              { recipient_id: 'creator-1', broadcast_id: 'stream-sent', broadcast_title: 'Sent LIVE' },
+              { recipient_id: 'creator-2', broadcast_id: 'stream-failed', broadcast_title: 'Retry LIVE' },
+            ], error: null };
+          }
+          return { data: null, error: { code: 'PGRST202', message: name + ' not found' } };
+        },
+      },
+      send: async () => {
+        sends += 1;
+        if (sends === 2) throw new Error('provider unavailable');
+        return { sent: 1 };
+      },
+    });
+    assert.deepEqual(summary, { claimed: 2, sent: 1, failed: 1 });
+    assert.equal(calls.some((call) => call.name === 'mark_live_stream_timeout_warning_sent'), true);
+    assert.equal(calls.some((call) => call.name === 'release_live_stream_timeout_warning'), true);
+    assert.equal(infos.some((args) => String(args[0]).includes('lease migration pending')), true);
+    assert.equal(errors.length, 0);
+  } finally {
+    console.info = originalInfo;
+    console.error = originalError;
+  }
+});
+
 test('backend starts the warning worker alongside stale participant and replay cleanup', () => {
   assert.match(index, /startLiveStreamTimeoutWarningWorker\(\)/);
   assert.match(index, /startMediaParticipantHeartbeatCleanupWorker\(\)/);
