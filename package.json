@@ -97,7 +97,7 @@
     "@apple/app-store-server-library": "3.1.0"
   },
   "devDependencies": {
-    "jest": "^29.7.0",
+    "jest": "30.2.0",
     "supabase": "^2.120.0",
     "supertest": "^7.0.0"
   },
@@ -107,6 +107,8 @@
   },
   "overrides": {
     "body-parser": "1.20.9",
-    "proxy-addr": "2.0.8"
+    "proxy-addr": "2.0.8",
+    "glob": "14.0.6",
+    "qs": "6.17.1"
   }
 }
