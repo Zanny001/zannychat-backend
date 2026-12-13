@@ -261,6 +261,10 @@ function startCallInvitationWorker() {
 
 const app = express();
 
+function isFeatureEnabled(name) {
+  return String(process.env[name] || '').trim().toLowerCase() === 'true';
+}
+
 // This is a JSON API, not a document host. Disable Express fingerprinting
 // and apply conservative browser security headers without adding a runtime
 // dependency. HSTS is only emitted in production, where the public service is
@@ -336,9 +340,13 @@ app.use('/safety', safetyRouter);
 app.use('/status/scheduled', statusSchedulingRouter);
 app.use('/status/archive', statusArchiveRouter);
 app.use('/status/discovery', statusDiscoveryRouter);
-app.use('/status/collaboration', statusCollaborationRouter);
-app.use('/creator-verification', creatorVerificationRouter);
-app.use('/admin/creator-verification', platformCreatorVerificationRouter);
+if (isFeatureEnabled('STATUS_COLLABORATION_ENABLED')) {
+  app.use('/status/collaboration', statusCollaborationRouter);
+}
+if (isFeatureEnabled('STATUS_VERIFIED_PUBLISHER_ENABLED')) {
+  app.use('/creator-verification', creatorVerificationRouter);
+  app.use('/admin/creator-verification', platformCreatorVerificationRouter);
+}
 app.use('/support', supportRouter);
 app.use('/account', accountRouter);
 app.use('/channels', channelsRouter);
@@ -400,8 +408,8 @@ if (require.main === module) {
     startAccountStorageCleanupWorker();
     startLiveReplayWorker();
     startLiveEventReminderWorker();
-    startStatusCollaborationInviteDeliveryWorker();
-    startStatusActivityPushDeliveryWorker();
+    if (isFeatureEnabled('STATUS_COLLABORATION_ENABLED')) startStatusCollaborationInviteDeliveryWorker();
+    if (isFeatureEnabled('STATUS_ACTIVITY_PUSH_OUTBOX_ENABLED')) startStatusActivityPushDeliveryWorker();
     if (String(process.env.LIVE_EVENT_INVITE_OUTBOX_ENABLED || '').trim().toLowerCase() === 'true') {
       startLiveEventInviteDeliveryWorker();
     }
