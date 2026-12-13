@@ -26,6 +26,6 @@ test('scheduled Status media is removed before the cancelled placeholder is fina
 });
 
 test('scheduled Status route and worker are mounted only behind the feature flag', () => {
-  assert.match(index, /app\.use\('\/status\/scheduled', statusSchedulingRouter\)/);
+  assert.match(index, /isFeatureEnabled\('STATUS_SCHEDULING_ENABLED'\)[\s\S]*app\.use\('\/status\/scheduled', statusSchedulingRouter\)/);
   assert.match(index, /STATUS_SCHEDULING_ENABLED[\s\S]*startScheduledStatusWorker\(\)/);
 });
