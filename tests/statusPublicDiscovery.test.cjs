@@ -51,6 +51,7 @@ test('Public discovery API uses opt-in settings and canonical visibility before 
   assert.ok(!route.includes('before.toISOString()'));
   assert.ok(route.includes('nextCursor'));
   assert.ok(index.includes("isFeatureEnabled('STATUS_PUBLIC_DISCOVERY_ENABLED')"));
+  assert.ok(index.includes("isFeatureEnabled('STATUS_REPORTS_ENABLED')"));
   assert.ok(index.includes("app.use('/status/discovery', statusDiscoveryRouter)"));
 });
 
