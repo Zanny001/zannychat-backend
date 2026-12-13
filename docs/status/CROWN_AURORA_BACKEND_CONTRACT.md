@@ -227,3 +227,14 @@ This section supersedes the earlier kickoff note that described the branch as do
 
 - The authenticated create_status_update RPC now accepts the public audience, while the database trigger rejects it unless the owner opted in. Existing contacts/selected/only-me behavior and server-timed expiry remain unchanged.
 - Public media signing additionally validates the canonical owner/status object-key format and allowed image/video extensions before generating a short-lived signed URL.
+
+
+## Deferred schema rollout gates — 2026-12-13
+
+The production Status migration preview/apply workflow intentionally includes only the eight approved Status migrations through `20261211110000`. Later schema-dependent features must remain unavailable until their own migrations have been applied and verified:
+
+- `STATUS_COLLABORATION_ENABLED=true` enables the Status collaboration API and invitation-delivery worker only after `20261212153628_status_collaboration_invites.sql` is applied.
+- `STATUS_VERIFIED_PUBLISHER_ENABLED=true` enables applicant/admin creator-verification APIs and Status-to-Channel share publishing/reading only after `20261212225742_status_verified_publisher_and_community_shares.sql` is applied.
+- `STATUS_ACTIVITY_PUSH_OUTBOX_ENABLED=true` enables the Status activity outbox worker only after `20261212231517_status_activity_push_outbox.sql` is applied.
+
+All three flags are off unless explicitly set to the literal value `true`. Do not enable them as part of the initial eight-migration rollout. Their contract suites run in backend quality CI.
