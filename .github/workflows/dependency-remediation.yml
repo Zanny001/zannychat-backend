@@ -33,6 +33,30 @@ jobs:
           node -e "if(require('glob/package.json').version!=='14.0.6') process.exit(1); if(require('qs/package.json').version!=='6.17.1') process.exit(1)"
       - name: Run complete backend test suite
         run: npm test
+      - name: Run backend regression suites
+        run: |
+          npm run test:health-endpoints
+          npm run test:health-unit
+          npm run test:observability
+          npm run test:ai-provider-failure
+          npm run test:api-hardening
+          npm run test:discovery-feed
+          npm run test:group-calls
+          npm run test:live-streams
+          npm run test:group-live-admission
+          npm run test:call-notifications
+          npm run test:call-signaling
+          npm run test:history-deletion
+          npm run test:push-client-unit
+          npm run test:migration-reconciliation
+          npm run test:profile-status-call-history
+          npm run test:attachment-cleanup
+          npm run test:profile-privacy
+          npm run test:chat-directory-rpcs
+          npm run test:database-hardening
+          npm run test:status-block-privacy
+          npm run test:status-reaction-upsert
+          npm run test:security-headers
       - name: Commit generated lockfile
         run: |
           git config user.name "github-actions[bot]"
