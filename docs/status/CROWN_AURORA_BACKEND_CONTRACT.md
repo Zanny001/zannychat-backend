@@ -251,3 +251,8 @@ The first eight approved Status migrations are deployed as one guarded release. 
 - `STATUS_COLLABORATION_ENABLED`, `STATUS_VERIFIED_PUBLISHER_ENABLED`, and `STATUS_ACTIVITY_PUSH_OUTBOX_ENABLED` remain separate later-migration flags as documented above.
 
 Every flag defaults to disabled. Enable only the features whose schema has been applied and smoke-tested; never enable all flags merely because the backend deployment is healthy.
+
+
+## Status-only migration workspace boundary — 2026-12-13
+
+The protected Status preview/apply workspaces exclude four unrelated migrations that are still pending in the production ledger and must be reviewed/released independently: `20261120120000_durable_worker_claim_leases.sql`, `20261120140000_list_my_auth_sessions.sql`, `20261209070000_live_event_invite_delivery_outbox.sql`, and `20261209080000_live_stream_invite_delivery_outbox.sql`. They are not silently folded into the eight-migration Status release. The three later Status migrations for collaboration, verified publisher/community shares and activity outbox remain excluded as well. The preview must report exactly the eight approved Status migrations; if any other migration appears pending, it must stop without applying changes.
