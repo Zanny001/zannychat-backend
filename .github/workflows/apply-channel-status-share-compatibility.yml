@@ -130,4 +130,4 @@ jobs:
             if (local_version != "" && remote_version == "") print local_version
           }' | sort)"
           test -z "$PENDING" || { echo "::error::Unexpected pending migrations remain"; printf '%s\n' "$PENDING"; exit 1; }
-          supabase db query --linked --sql "select column_name from information_schema.columns where table_schema='public' and table_name='channel_posts' and column_name='status_id'"
+          supabase db query "select column_name from information_schema.columns where table_schema='public' and table_name='channel_posts' and column_name='status_id'" --linked --read-only
