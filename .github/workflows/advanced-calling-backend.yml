@@ -17,6 +17,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Enforce moderate dependency audit
+        run: npm audit --audit-level=moderate
       - run: npm test
       - run: npm run test:health-endpoints
       - run: npm run test:health-unit

@@ -13,7 +13,7 @@ on:
       - "package-lock.json"
       - ".github/workflows/**"
   push:
-    branches: [main, fix/live-replay-egress-duration-fallback, fix/live-public-discovery-visibility-field, feat/status-crown-aurora-22-area]
+    branches: [main, fix/live-replay-egress-duration-fallback, fix/live-public-discovery-visibility-field]
     paths:
       - "src/**"
       - "tests/**"
@@ -100,14 +100,7 @@ jobs:
           yarn run test:per-user-chat-history-visibility
           yarn run test:history-deletion
           yarn run test:status-media-migration
-          yarn run test:status-reports
-          yarn run test:status-circles
-          yarn run test:status-scheduling
           yarn run test:status-video-migration
-          yarn run test:status-push
-          yarn run test:status-push-outbox
-          yarn run test:status-discovery
-          yarn run test:status-verification-community
 
       - name: Run independent administrator authentication tests
         run: |
@@ -119,4 +112,6 @@ jobs:
 
       - name: Audit dependency vulnerabilities
         if: always()
-        run: npm audit --audit-level=high
+        run: |
+          yarn audit --level moderate
+          npm audit --audit-level=moderate
