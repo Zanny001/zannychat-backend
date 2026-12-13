@@ -14,7 +14,7 @@ test('Status migration preview is manual, main-only and dry-run only', () => {
   assert.match(preview, /supabase db push --dry-run --linked/);
   assert.doesNotMatch(preview, /supabase db push --linked --yes/);
   for (const version of expected) assert.ok(preview.includes(version));
-  for (const laterVersion of ['20261212153628','20261212225742','20261212231517']) {
+  for (const laterVersion of ['20261120120000','20261120140000','20261209070000','20261209080000','20261212153628','20261212225742','20261212231517']) {
     assert.ok(preview.includes(`! -name '${laterVersion}*'`));
   }
 });
@@ -27,7 +27,7 @@ test('Status production apply requires explicit confirmation and exact pending m
   assert.match(apply, /supabase db push --dry-run --linked/);
   assert.match(apply, /supabase db push --linked --yes/);
   for (const version of expected) assert.ok(apply.includes(version));
-  for (const laterVersion of ['20261212153628','20261212225742','20261212231517']) {
+  for (const laterVersion of ['20261120120000','20261120140000','20261209070000','20261209080000','20261212153628','20261212225742','20261212231517']) {
     assert.ok(apply.includes(`! -name '${laterVersion}*'`));
   }
 });
