@@ -50,6 +50,15 @@ test('moderation state is returned only to connected participants and preserves 
   assert.match(mount, /groupCallModeration/);
 });
 
+test('host handoff frees the unique host slot before assigning it to the new host', () => {
+  const demote = migration.indexOf("SET role = 'moderator'");
+  const promote = migration.indexOf("SET role = 'host'", demote);
+  const roomUpdate = migration.indexOf('SET host_user_id = p_target_user_id', promote);
+  assert.ok(demote >= 0);
+  assert.ok(promote > demote);
+  assert.ok(roomUpdate > promote);
+});
+
 test('all privileged moderation RPCs are service-role-only', () => {
   for (const fn of [
     'set_group_call_hand_raised(uuid, uuid, boolean)',
