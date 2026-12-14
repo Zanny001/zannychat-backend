@@ -181,3 +181,8 @@ test('speaker permission requests remain pending while a participant is temporar
   assert.match(route, /if \(liveParticipant\)[\s\S]*clearSpeakingPermissionPending/);
   assert.match(cleanupJob, /if \(!participant\)[\s\S]*summary\.waiting \+= 1/);
 });
+
+
+test('removed participants appear as ended, not ringing, in group-call history', () => {
+  assert.match(mount, /participant\.status === 'removed' \? 'ended'/);
+});
