@@ -1,6 +1,7 @@
 const express = require('express');
 const { makeLimiter } = require('../middleware/rateLimit');
 const { supabaseAdmin } = require('../config/supabaseAdmin');
+const { listRoomParticipants, muteRoomParticipantTrack, removeRoomParticipant } = require('../services/livekitRoomAdmin');
 
 const router = express.Router({ mergeParams: true });
 router.use(makeLimiter({ windowMs: 60 * 1000, max: 12, error: 'Group-call moderation actions are rate-limited.' }));
@@ -11,7 +12,7 @@ function validId(value) {
 
 async function loadJoinedViewer(roomId, userId) {
   const { data: room, error: roomError } = await supabaseAdmin.from('group_call_rooms')
-    .select('id,conversation_id,host_user_id,source_call_id,status,max_participants')
+    .select('id,conversation_id,host_user_id,source_call_id,status,max_participants,room_name')
     .eq('id', roomId).maybeSingle();
   if (roomError) throw roomError;
   if (!room || !['ringing','active'].includes(room.status)) return { response: { status: 404, error: 'This call is no longer active' } };
@@ -142,6 +143,88 @@ router.post('/host-transfer', async (req, res) => {
   } catch (error) {
     console.error('[group-calls] host transfer failed:', error?.message || error);
     return res.status(503).json({ error: 'Could not transfer room ownership' });
+  }
+});
+
+
+async function loadModerationTarget(roomId, userId) {
+  const { data: target, error } = await supabaseAdmin.from('group_call_participants')
+    .select('user_id,role,status,removed_at')
+    .eq('room_id', roomId).eq('user_id', userId).maybeSingle();
+  if (error) throw error;
+  if (!target || target.role === 'host') return { response: { status: 404, error: 'That participant cannot be moderated' } };
+  if (!['joined','removed'].includes(target.status)) return { response: { status: 409, error: 'That participant is no longer in this call' } };
+  return { target };
+}
+
+function canModerateTarget(viewerRole, targetRole) {
+  if (viewerRole === 'host') return targetRole === 'member' || targetRole === 'moderator';
+  return viewerRole === 'moderator' && targetRole === 'member';
+}
+
+router.post('/participants/:userId/mute', async (req, res) => {
+  const { roomId, userId } = req.params;
+  if (!validId(roomId) || !validId(userId) || userId === req.user.id) {
+    return res.status(400).json({ error: 'Choose another participant to mute' });
+  }
+  try {
+    const access = await loadJoinedViewer(roomId, req.user.id);
+    if (access.response) return res.status(access.response.status).json({ error: access.response.error });
+    const targetAccess = await loadModerationTarget(roomId, userId);
+    if (targetAccess.response) return res.status(targetAccess.response.status).json({ error: targetAccess.response.error });
+    if (!canModerateTarget(access.viewer.role, targetAccess.target.role)) {
+      return res.status(403).json({ error: 'Your room role cannot mute this participant' });
+    }
+    const roomParticipants = await listRoomParticipants(access.room.room_name);
+    const liveParticipant = (roomParticipants.participants || []).find((participant) => participant.identity === userId);
+    if (!liveParticipant) return res.json({ userId, muted: true, alreadyDisconnected: true, tracksMuted: 0 });
+    const audioTracks = (liveParticipant.tracks || []).filter((track) =>
+      String(track.type || '').toUpperCase() === 'AUDIO' && track.sid
+    );
+    for (const track of audioTracks) {
+      await muteRoomParticipantTrack(access.room.room_name, userId, track.sid, true);
+    }
+    return res.json({ userId, muted: true, tracksMuted: audioTracks.length });
+  } catch (error) {
+    console.error('[group-calls] SFU participant mute failed:', error?.message || error);
+    return res.status(error?.status === 401 || error?.status === 403 ? 503 : 502)
+      .json({ error: 'Could not confirm the participant was muted in the audio room' });
+  }
+});
+
+router.post('/participants/:userId/remove', async (req, res) => {
+  const { roomId, userId } = req.params;
+  if (!validId(roomId) || !validId(userId) || userId === req.user.id) {
+    return res.status(400).json({ error: 'Choose another participant to remove' });
+  }
+  try {
+    const access = await loadJoinedViewer(roomId, req.user.id);
+    if (access.response) return res.status(access.response.status).json({ error: access.response.error });
+    const targetAccess = await loadModerationTarget(roomId, userId);
+    if (targetAccess.response) return res.status(targetAccess.response.status).json({ error: targetAccess.response.error });
+    if (!canModerateTarget(access.viewer.role, targetAccess.target.role)) {
+      return res.status(403).json({ error: 'Your room role cannot remove this participant' });
+    }
+    const { data: removed, error: removalError } = await supabaseAdmin.rpc('remove_group_call_participant', {
+      p_room_id: roomId, p_actor_user_id: req.user.id, p_target_user_id: userId,
+    });
+    if (removalError) return res.status(rpcStatus(removalError)).json({ error: removalError.message || 'Could not remove participant' });
+    if (!removed) return res.status(409).json({ error: 'Participant removal was not confirmed' });
+    try {
+      await removeRoomParticipant(access.room.room_name, userId);
+      return res.json({ userId, removed: true, mediaDisconnected: true });
+    } catch (mediaError) {
+      if (mediaError?.status === 404) return res.json({ userId, removed: true, mediaDisconnected: true, alreadyDisconnected: true });
+      console.error('[group-calls] participant removal is pending SFU disconnect:', mediaError?.message || mediaError);
+      return res.status(202).json({
+        userId, removed: true, mediaDisconnected: false,
+        mediaRemovalPending: true,
+        message: 'Access is revoked in the room record; the media disconnect must be retried.',
+      });
+    }
+  } catch (error) {
+    console.error('[group-calls] participant removal failed:', error?.message || error);
+    return res.status(503).json({ error: 'Could not remove this participant' });
   }
 });
 
