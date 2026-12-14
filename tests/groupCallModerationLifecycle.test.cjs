@@ -81,3 +81,27 @@ test('all privileged moderation RPCs are service-role-only', () => {
     assert.ok(migration.includes(`GRANT EXECUTE ON FUNCTION public.${fn} TO service_role`));
   }
 });
+
+
+test('host and moderator mute actions are enforced at the LiveKit SFU, not only in the database', () => {
+  assert.match(route, /listRoomParticipants\(access\.room\.room_name\)/);
+  assert.match(route, /muteRoomParticipantTrack\(access\.room\.room_name, userId, track\.sid, true\)/);
+  assert.match(route, /updateRoomParticipantPermissions\(access\.room\.room_name, userId/);
+  assert.match(route, /canPublish: false, canSubscribe: true, canPublishData: false/);
+  assert.match(route, /canModerateTarget\(access\.viewer\.role, targetAccess\.target\.role\)/);
+});
+
+test('participant removal records the permanent ban before disconnecting the LiveKit participant', () => {
+  assert.match(migration, /FUNCTION public\.remove_group_call_participant/);
+  assert.match(migration, /status = 'removed', removed_at = COALESCE\(removed_at, now\(\)\)/);
+  assert.match(migration, /removed_by = p_actor_user_id/);
+  assert.match(route, /rpc\('remove_group_call_participant'/);
+  assert.match(route, /removeRoomParticipant\(access\.room\.room_name, userId\)/);
+  assert.match(route, /mediaRemovalPending: true/);
+});
+
+test('moderators cannot mute or remove hosts or other moderators', () => {
+  assert.match(route, /viewerRole === 'moderator' && targetRole === 'member'/);
+  assert.match(migration, /v_actor_role = 'moderator' AND v_target_role <> 'member'/);
+  assert.match(migration, /v_target_role = 'host'/);
+});
