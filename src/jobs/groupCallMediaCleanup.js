@@ -95,7 +95,7 @@ async function retryPendingGroupCallRemovals({
     .select('id,room_name').in('id', roomIds);
   if (roomsError) throw roomsError;
   const roomNames = new Map((rooms || []).map((room) => [room.id, room.room_name]));
-  const summary = { checked: rows.length, completed: 0, failed: 0 };
+  const summary = { checked: rows.length, completed: 0, waiting: 0, failed: 0 };
 
   for (const row of rows) {
     const claimedAt = now().toISOString();
@@ -183,20 +183,26 @@ async function retryPendingGroupCallSpeakingPermissions({
       if (roomName) {
         const room = await listParticipants(roomName);
         const participant = (room.participants || []).find((item) => item.identity === row.user_id);
-        if (participant) {
-          if (row.can_speak === false) {
-            const audioTracks = (participant.tracks || []).filter((track) =>
-              String(track.type || '').toUpperCase() === 'AUDIO' && track.sid
-            );
-            for (const track of audioTracks) {
-              await muteTrack(roomName, row.user_id, track.sid, true);
-            }
-          }
-          await updatePermissions(roomName, row.user_id, {
-            canPublish: row.can_speak !== false, canSubscribe: true, canPublishData: false,
-          });
+        if (!participant) {
+          // Keep the durable request pending: a stale, previously-issued JWT
+          // could still reconnect after this scan and must be corrected then.
+          await admin.from('group_call_participants').update({ speaking_permission_claimed_at: null })
+            .eq('room_id', row.room_id).eq('user_id', row.user_id)
+            .eq('speaking_permission_claimed_at', claimedAt);
+          summary.waiting += 1;
+          continue;
         }
-        // No active SFU participant means the next JWT will enforce can_speak.
+        if (row.can_speak === false) {
+          const audioTracks = (participant.tracks || []).filter((track) =>
+            String(track.type || '').toUpperCase() === 'AUDIO' && track.sid
+          );
+          for (const track of audioTracks) {
+            await muteTrack(roomName, row.user_id, track.sid, true);
+          }
+        }
+        await updatePermissions(roomName, row.user_id, {
+          canPublish: row.can_speak !== false, canSubscribe: true, canPublishData: false,
+        });
       }
       const { data: completed, error: completeError } = await admin.from('group_call_participants')
         .update({ speaking_permission_pending: false, speaking_permission_claimed_at: null })
