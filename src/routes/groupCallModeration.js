@@ -200,8 +200,7 @@ router.post('/participants/:userId/mute', async (req, res) => {
     const roomParticipants = await listRoomParticipants(access.room.room_name);
     const liveParticipant = (roomParticipants.participants || []).find((participant) => participant.identity === userId);
     if (!liveParticipant) {
-      await clearSpeakingPermissionPending(roomId, userId);
-      return res.json({ userId, muted: true, alreadyDisconnected: true, tracksMuted: 0 });
+      return res.json({ userId, muted: true, alreadyDisconnected: true, tracksMuted: 0, syncPending: true });
     }
     const audioTracks = (liveParticipant.tracks || []).filter((track) =>
       String(track.type || '').toUpperCase() === 'AUDIO' && track.sid
@@ -259,10 +258,10 @@ router.post('/participants/:userId/speaking-permission', async (req, res) => {
       await updateRoomParticipantPermissions(access.room.room_name, userId, {
         canPublish: enabled, canSubscribe: true, canPublishData: false,
       });
+      await clearSpeakingPermissionPending(roomId, userId);
     }
-    await clearSpeakingPermissionPending(roomId, userId);
     return res.json({
-      userId, canPublish: persistedPermission === true,
+      userId, canPublish: persistedPermission === true, syncPending: !liveParticipant,
       microphoneState: 'participant-controlled',
       note: enabled ? 'The participant may choose to turn on their microphone.' : 'Publishing is disabled at the room level.',
     });
