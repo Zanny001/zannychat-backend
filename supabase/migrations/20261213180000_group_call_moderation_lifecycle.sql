@@ -337,6 +337,60 @@ BEGIN
 END;
 $function$;
 
+
+CREATE OR REPLACE FUNCTION public.remove_group_call_participant(
+  p_room_id uuid, p_actor_user_id uuid, p_target_user_id uuid
+)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $function$
+DECLARE
+  v_room public.group_call_rooms%rowtype;
+  v_actor_role text;
+  v_target_role text;
+BEGIN
+  IF p_room_id IS NULL OR p_actor_user_id IS NULL OR p_target_user_id IS NULL
+     OR p_actor_user_id = p_target_user_id THEN
+    RAISE EXCEPTION 'a different room participant is required' USING ERRCODE = '22023';
+  END IF;
+
+  SELECT * INTO v_room FROM public.group_call_rooms
+   WHERE id = p_room_id AND status IN ('ringing','active') FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'group call is no longer active' USING ERRCODE = 'P0001';
+  END IF;
+
+  SELECT role INTO v_actor_role FROM public.group_call_participants
+   WHERE room_id = p_room_id AND user_id = p_actor_user_id AND status = 'joined';
+  IF v_actor_role IS NULL OR v_actor_role NOT IN ('host','moderator') THEN
+    RAISE EXCEPTION 'only a connected host or moderator can remove participants' USING ERRCODE = '42501';
+  END IF;
+
+  SELECT role INTO v_target_role FROM public.group_call_participants
+   WHERE room_id = p_room_id AND user_id = p_target_user_id
+     AND status IN ('joined','removed')
+   FOR UPDATE;
+  IF NOT FOUND OR v_target_role = 'host' THEN
+    RAISE EXCEPTION 'the selected participant cannot be removed' USING ERRCODE = '42501';
+  END IF;
+  IF v_actor_role = 'moderator' AND v_target_role <> 'member' THEN
+    RAISE EXCEPTION 'moderators can remove members only' USING ERRCODE = '42501';
+  END IF;
+
+  UPDATE public.group_call_participants
+     SET status = 'removed', removed_at = COALESCE(removed_at, now()),
+         removed_by = p_actor_user_id, removal_reason = 'moderation',
+         left_at = COALESCE(left_at, now()), hand_raised_at = NULL
+   WHERE room_id = p_room_id AND user_id = p_target_user_id;
+  RETURN true;
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.remove_group_call_participant(uuid, uuid, uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.remove_group_call_participant(uuid, uuid, uuid) TO service_role;
+
 REVOKE ALL ON FUNCTION public.set_group_call_hand_raised(uuid, uuid, boolean) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.set_group_call_hand_raised(uuid, uuid, boolean) TO service_role;
 REVOKE ALL ON FUNCTION public.dismiss_group_call_hand(uuid, uuid, uuid) FROM PUBLIC, anon, authenticated;
