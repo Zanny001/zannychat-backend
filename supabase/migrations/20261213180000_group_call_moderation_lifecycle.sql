@@ -19,7 +19,8 @@ ALTER TABLE public.group_call_participants
   ADD COLUMN IF NOT EXISTS removed_at timestamptz,
   ADD COLUMN IF NOT EXISTS removed_by uuid REFERENCES auth.users(id) ON DELETE SET NULL,
   ADD COLUMN IF NOT EXISTS removal_reason text,
-  ADD COLUMN IF NOT EXISTS can_speak boolean NOT NULL DEFAULT true;
+  ADD COLUMN IF NOT EXISTS can_speak boolean NOT NULL DEFAULT true,
+  ADD COLUMN IF NOT EXISTS media_removal_pending boolean NOT NULL DEFAULT false;
 
 CREATE INDEX IF NOT EXISTS group_call_participants_hand_queue_idx
   ON public.group_call_participants(room_id, hand_raised_at)
@@ -426,7 +427,8 @@ BEGIN
   UPDATE public.group_call_participants
      SET status = 'removed', removed_at = COALESCE(removed_at, now()),
          removed_by = p_actor_user_id, removal_reason = 'moderation',
-         left_at = COALESCE(left_at, now()), hand_raised_at = NULL
+         left_at = COALESCE(left_at, now()), hand_raised_at = NULL,
+         media_removal_pending = true
    WHERE room_id = p_room_id AND user_id = p_target_user_id;
   RETURN true;
 END;
