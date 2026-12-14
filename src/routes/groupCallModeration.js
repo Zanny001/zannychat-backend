@@ -1,7 +1,7 @@
 const express = require('express');
 const { makeLimiter } = require('../middleware/rateLimit');
 const { supabaseAdmin } = require('../config/supabaseAdmin');
-const { listRoomParticipants, muteRoomParticipantTrack, removeRoomParticipant } = require('../services/livekitRoomAdmin');
+const { listRoomParticipants, muteRoomParticipantTrack, updateRoomParticipantPermissions, removeRoomParticipant } = require('../services/livekitRoomAdmin');
 
 const router = express.Router({ mergeParams: true });
 router.use(makeLimiter({ windowMs: 60 * 1000, max: 12, error: 'Group-call moderation actions are rate-limited.' }));
@@ -184,7 +184,12 @@ router.post('/participants/:userId/mute', async (req, res) => {
     for (const track of audioTracks) {
       await muteRoomParticipantTrack(access.room.room_name, userId, track.sid, true);
     }
-    return res.json({ userId, muted: true, tracksMuted: audioTracks.length });
+    // A track mute alone is not durable if the client republishes. Revoke
+    // publishing at the SFU while preserving receive-only audio participation.
+    await updateRoomParticipantPermissions(access.room.room_name, userId, {
+      canPublish: false, canSubscribe: true, canPublishData: false,
+    });
+    return res.json({ userId, muted: true, publishingRevoked: true, tracksMuted: audioTracks.length });
   } catch (error) {
     console.error('[group-calls] SFU participant mute failed:', error?.message || error);
     return res.status(error?.status === 401 || error?.status === 403 ? 503 : 502)
