@@ -173,3 +173,11 @@ test('permission sync remains queued when the SFU participant is absent so stale
   assert.match(cleanupJob, /summary\.waiting \+= 1/);
   assert.match(cleanupJob, /retryPendingGroupCallSpeakingPermissions/);
 });
+
+
+test('speaker permission requests remain pending while a participant is temporarily absent from the SFU', () => {
+  assert.match(route, /syncPending: true/);
+  assert.match(route, /syncPending: !liveParticipant/);
+  assert.match(route, /if \(liveParticipant\)[\s\S]*clearSpeakingPermissionPending/);
+  assert.match(cleanupJob, /if \(!participant\)[\s\S]*summary\.waiting \+= 1/);
+});
