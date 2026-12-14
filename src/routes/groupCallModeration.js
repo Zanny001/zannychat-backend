@@ -43,12 +43,21 @@ router.get('/state', async (req, res) => {
       .order('hand_raised_at', { ascending: true, nullsFirst: false })
       .order('joined_at', { ascending: true });
     if (error) throw error;
+    let pendingRemovalParticipants = [];
+    if (['host','moderator'].includes(access.viewer.role)) {
+      const { data: pending, error: pendingError } = await supabaseAdmin.from('group_call_participants')
+        .select('user_id,role,media_removal_pending,removed_at')
+        .eq('room_id', roomId).eq('status', 'removed').eq('media_removal_pending', true);
+      if (pendingError) throw pendingError;
+      pendingRemovalParticipants = pending || [];
+    }
     return res.json({
       roomId,
       hostUserId: access.room.host_user_id,
       capacity: access.room.max_participants,
       viewerRole: access.viewer.role,
       participants: participants || [],
+      pendingRemovalParticipants,
       participantIds: (participants || []).map((participant) => participant.user_id),
     });
   } catch (error) {
@@ -258,9 +267,19 @@ router.post('/participants/:userId/remove', async (req, res) => {
     if (!removed) return res.status(409).json({ error: 'Participant removal was not confirmed' });
     try {
       await removeRoomParticipant(access.room.room_name, userId);
-      return res.json({ userId, removed: true, mediaDisconnected: true });
+      const { error: syncError } = await supabaseAdmin.from('group_call_participants')
+        .update({ media_removal_pending: false })
+        .eq('room_id', roomId).eq('user_id', userId).eq('status', 'removed');
+      if (syncError) throw syncError;
+      return res.json({ userId, removed: true, mediaDisconnected: true, mediaRemovalPending: false });
     } catch (mediaError) {
-      if (mediaError?.status === 404) return res.json({ userId, removed: true, mediaDisconnected: true, alreadyDisconnected: true });
+      if (mediaError?.status === 404) {
+        const { error: syncError } = await supabaseAdmin.from('group_call_participants')
+          .update({ media_removal_pending: false })
+          .eq('room_id', roomId).eq('user_id', userId).eq('status', 'removed');
+        if (syncError) throw syncError;
+        return res.json({ userId, removed: true, mediaDisconnected: true, alreadyDisconnected: true, mediaRemovalPending: false });
+      }
       console.error('[group-calls] participant removal is pending SFU disconnect:', mediaError?.message || mediaError);
       return res.status(202).json({
         userId, removed: true, mediaDisconnected: false,
