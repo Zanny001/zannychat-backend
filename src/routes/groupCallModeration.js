@@ -175,6 +175,11 @@ router.post('/participants/:userId/mute', async (req, res) => {
     if (!canModerateTarget(access.viewer.role, targetAccess.target.role)) {
       return res.status(403).json({ error: 'Your room role cannot mute this participant' });
     }
+    const { error: speakingPermissionError } = await supabaseAdmin.rpc('set_group_call_speaking_permission', {
+      p_room_id: roomId, p_actor_user_id: req.user.id, p_target_user_id: userId, p_enabled: false,
+    });
+    if (speakingPermissionError) return res.status(rpcStatus(speakingPermissionError))
+      .json({ error: speakingPermissionError.message || 'Could not revoke speaking permission' });
     const roomParticipants = await listRoomParticipants(access.room.room_name);
     const liveParticipant = (roomParticipants.participants || []).find((participant) => participant.identity === userId);
     if (!liveParticipant) return res.json({ userId, muted: true, alreadyDisconnected: true, tracksMuted: 0 });
