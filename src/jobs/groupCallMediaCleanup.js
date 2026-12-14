@@ -1,4 +1,4 @@
-const { deleteLiveKitRoom } = require('../services/livekitRoomAdmin');
+const { deleteLiveKitRoom, removeRoomParticipant } = require('../services/livekitRoomAdmin');
 
 const MEDIA_CLEANUP_LEASE_MS = 15 * 60 * 1000;
 let legacyLeaseWarningLogged = false;
@@ -69,4 +69,73 @@ async function cleanupEndedGroupCallMedia({ admin, roomIds = null, limit = 25, n
   return summary;
 }
 
-module.exports = { cleanupEndedGroupCallMedia, MEDIA_CLEANUP_LEASE_MS };
+
+const MEDIA_REMOVAL_LEASE_MS = 60_000;
+
+async function retryPendingGroupCallRemovals({
+  admin,
+  limit = 25,
+  now = () => new Date(),
+  removeParticipant = removeRoomParticipant,
+} = {}) {
+  if (!admin) admin = require('../config/supabaseAdmin').supabaseAdmin;
+  if (!admin) throw new Error('Supabase service client is not configured');
+  const safeLimit = Math.max(1, Math.min(Number(limit) || 25, 100));
+  const { data: pending, error } = await admin.from('group_call_participants')
+    .select('room_id,user_id')
+    .eq('status', 'removed').eq('media_removal_pending', true)
+    .order('removed_at', { ascending: true }).limit(safeLimit);
+  if (error) throw error;
+  const rows = pending || [];
+  if (!rows.length) return { checked: 0, completed: 0, failed: 0 };
+
+  const roomIds = [...new Set(rows.map((row) => row.room_id).filter(Boolean))];
+  const { data: rooms, error: roomsError } = await admin.from('group_call_rooms')
+    .select('id,room_name').in('id', roomIds);
+  if (roomsError) throw roomsError;
+  const roomNames = new Map((rooms || []).map((room) => [room.id, room.room_name]));
+  const summary = { checked: rows.length, completed: 0, failed: 0 };
+
+  for (const row of rows) {
+    const claimedAt = now().toISOString();
+    const expiredBefore = new Date(now().getTime() - MEDIA_REMOVAL_LEASE_MS).toISOString();
+    const { data: claims, error: claimError } = await admin.from('group_call_participants')
+      .update({ media_removal_claimed_at: claimedAt })
+      .eq('room_id', row.room_id).eq('user_id', row.user_id)
+      .eq('status', 'removed').eq('media_removal_pending', true)
+      .or('media_removal_claimed_at.is.null,media_removal_claimed_at.lt.' + expiredBefore)
+      .select('room_id,user_id');
+    if (claimError) throw claimError;
+    if (!claims?.length) continue;
+
+    try {
+      const roomName = roomNames.get(row.room_id);
+      if (roomName) {
+        try {
+          await removeParticipant(roomName, row.user_id);
+        } catch (removeError) {
+          if (removeError?.status !== 404) throw removeError;
+        }
+      }
+      const { data: completed, error: completeError } = await admin.from('group_call_participants')
+        .update({ media_removal_pending: false, media_removal_claimed_at: null })
+        .eq('room_id', row.room_id).eq('user_id', row.user_id)
+        .eq('status', 'removed').eq('media_removal_claimed_at', claimedAt)
+        .select('user_id');
+      if (completeError) throw completeError;
+      if (!completed?.length) throw new Error('Participant media-removal lease was lost before completion');
+      summary.completed += 1;
+    } catch (removeError) {
+      await admin.from('group_call_participants').update({ media_removal_claimed_at: null })
+        .eq('room_id', row.room_id).eq('user_id', row.user_id)
+        .eq('media_removal_claimed_at', claimedAt);
+      summary.failed += 1;
+      console.warn('[group-calls] pending participant disconnect retry failed:', {
+        roomId: row.room_id, message: removeError?.message || removeError,
+      });
+    }
+  }
+  return summary;
+}
+
+module.exports = { cleanupEndedGroupCallMedia, retryPendingGroupCallRemovals, MEDIA_CLEANUP_LEASE_MS, MEDIA_REMOVAL_LEASE_MS };
