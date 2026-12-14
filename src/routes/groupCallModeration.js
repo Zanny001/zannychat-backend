@@ -171,6 +171,14 @@ function canModerateTarget(viewerRole, targetRole) {
   return viewerRole === 'moderator' && targetRole === 'member';
 }
 
+
+async function clearSpeakingPermissionPending(roomId, userId) {
+  const { error } = await supabaseAdmin.from('group_call_participants')
+    .update({ speaking_permission_pending: false, speaking_permission_claimed_at: null })
+    .eq('room_id', roomId).eq('user_id', userId).eq('status', 'joined');
+  if (error) throw error;
+}
+
 router.post('/participants/:userId/mute', async (req, res) => {
   const { roomId, userId } = req.params;
   if (!validId(roomId) || !validId(userId) || userId === req.user.id) {
@@ -191,7 +199,10 @@ router.post('/participants/:userId/mute', async (req, res) => {
       .json({ error: speakingPermissionError.message || 'Could not revoke speaking permission' });
     const roomParticipants = await listRoomParticipants(access.room.room_name);
     const liveParticipant = (roomParticipants.participants || []).find((participant) => participant.identity === userId);
-    if (!liveParticipant) return res.json({ userId, muted: true, alreadyDisconnected: true, tracksMuted: 0 });
+    if (!liveParticipant) {
+      await clearSpeakingPermissionPending(roomId, userId);
+      return res.json({ userId, muted: true, alreadyDisconnected: true, tracksMuted: 0 });
+    }
     const audioTracks = (liveParticipant.tracks || []).filter((track) =>
       String(track.type || '').toUpperCase() === 'AUDIO' && track.sid
     );
@@ -203,6 +214,7 @@ router.post('/participants/:userId/mute', async (req, res) => {
     await updateRoomParticipantPermissions(access.room.room_name, userId, {
       canPublish: false, canSubscribe: true, canPublishData: false,
     });
+    await clearSpeakingPermissionPending(roomId, userId);
     return res.json({ userId, muted: true, publishingRevoked: true, tracksMuted: audioTracks.length });
   } catch (error) {
     console.error('[group-calls] SFU participant mute failed:', error?.message || error);
@@ -233,9 +245,22 @@ router.post('/participants/:userId/speaking-permission', async (req, res) => {
       p_room_id: roomId, p_actor_user_id: req.user.id, p_target_user_id: userId, p_enabled: enabled,
     });
     if (permissionError) return res.status(rpcStatus(permissionError)).json({ error: permissionError.message || 'Could not update speaking permission' });
-    await updateRoomParticipantPermissions(access.room.room_name, userId, {
-      canPublish: enabled, canSubscribe: true, canPublishData: false,
-    });
+    const roomParticipants = await listRoomParticipants(access.room.room_name);
+    const liveParticipant = (roomParticipants.participants || []).find((participant) => participant.identity === userId);
+    if (liveParticipant) {
+      if (!enabled) {
+        const audioTracks = (liveParticipant.tracks || []).filter((track) =>
+          String(track.type || '').toUpperCase() === 'AUDIO' && track.sid
+        );
+        for (const track of audioTracks) {
+          await muteRoomParticipantTrack(access.room.room_name, userId, track.sid, true);
+        }
+      }
+      await updateRoomParticipantPermissions(access.room.room_name, userId, {
+        canPublish: enabled, canSubscribe: true, canPublishData: false,
+      });
+    }
+    await clearSpeakingPermissionPending(roomId, userId);
     return res.json({
       userId, canPublish: persistedPermission === true,
       microphoneState: 'participant-controlled',
