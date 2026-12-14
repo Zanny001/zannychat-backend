@@ -124,3 +124,11 @@ test('speaker permission is durable, role-authorized, and enforced again when a 
   assert.match(mount, /select\('can_speak,status'\)/);
   assert.match(mount, /canPublish = participant\.can_speak !== false/);
 });
+
+
+test('mute persists the listener state so a reconnect cannot silently regain publishing rights', () => {
+  assert.match(route, /p_enabled: false/);
+  assert.match(route, /updateRoomParticipantPermissions/);
+  assert.match(migration, /SET can_speak = p_enabled/);
+  assert.match(mount, /canPublish = participant\.can_speak !== false/);
+});
