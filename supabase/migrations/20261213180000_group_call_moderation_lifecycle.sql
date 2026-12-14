@@ -18,7 +18,8 @@ ALTER TABLE public.group_call_participants
   ADD COLUMN IF NOT EXISTS hand_raised_at timestamptz,
   ADD COLUMN IF NOT EXISTS removed_at timestamptz,
   ADD COLUMN IF NOT EXISTS removed_by uuid REFERENCES auth.users(id) ON DELETE SET NULL,
-  ADD COLUMN IF NOT EXISTS removal_reason text;
+  ADD COLUMN IF NOT EXISTS removal_reason text,
+  ADD COLUMN IF NOT EXISTS can_speak boolean NOT NULL DEFAULT true;
 
 CREATE INDEX IF NOT EXISTS group_call_participants_hand_queue_idx
   ON public.group_call_participants(room_id, hand_raised_at)
@@ -337,6 +338,49 @@ BEGIN
 END;
 $function$;
 
+
+
+CREATE OR REPLACE FUNCTION public.set_group_call_speaking_permission(
+  p_room_id uuid, p_actor_user_id uuid, p_target_user_id uuid, p_enabled boolean
+)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $function$
+DECLARE
+  v_actor_role text;
+  v_target_role text;
+BEGIN
+  IF p_room_id IS NULL OR p_actor_user_id IS NULL OR p_target_user_id IS NULL
+     OR p_actor_user_id = p_target_user_id OR p_enabled IS NULL THEN
+    RAISE EXCEPTION 'a different participant and speaking permission are required' USING ERRCODE = '22023';
+  END IF;
+  PERFORM 1 FROM public.group_call_rooms
+   WHERE id = p_room_id AND status IN ('ringing','active') FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'group call is no longer active' USING ERRCODE = 'P0001';
+  END IF;
+  SELECT role INTO v_actor_role FROM public.group_call_participants
+   WHERE room_id = p_room_id AND user_id = p_actor_user_id AND status = 'joined';
+  IF v_actor_role IS NULL OR v_actor_role NOT IN ('host','moderator') THEN
+    RAISE EXCEPTION 'only a connected host or moderator can change speaking permission' USING ERRCODE = '42501';
+  END IF;
+  SELECT role INTO v_target_role FROM public.group_call_participants
+   WHERE room_id = p_room_id AND user_id = p_target_user_id AND status = 'joined'
+   FOR UPDATE;
+  IF v_target_role IS NULL OR v_target_role = 'host'
+     OR (v_actor_role = 'moderator' AND v_target_role <> 'member') THEN
+    RAISE EXCEPTION 'the selected participant cannot have speaking permission changed' USING ERRCODE = '42501';
+  END IF;
+  UPDATE public.group_call_participants SET can_speak = p_enabled
+   WHERE room_id = p_room_id AND user_id = p_target_user_id;
+  RETURN p_enabled;
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.set_group_call_speaking_permission(uuid, uuid, uuid, boolean) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.set_group_call_speaking_permission(uuid, uuid, uuid, boolean) TO service_role;
 
 CREATE OR REPLACE FUNCTION public.remove_group_call_participant(
   p_room_id uuid, p_actor_user_id uuid, p_target_user_id uuid
