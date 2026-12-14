@@ -164,7 +164,7 @@ async function retryPendingGroupCallSpeakingPermissions({
     .select('id,room_name').in('id', roomIds);
   if (roomsError) throw roomsError;
   const roomNames = new Map((rooms || []).map((room) => [room.id, room.room_name]));
-  const summary = { checked: rows.length, completed: 0, failed: 0 };
+  const summary = { checked: rows.length, completed: 0, waiting: 0, failed: 0 };
 
   for (const row of rows) {
     const claimedAt = now().toISOString();
