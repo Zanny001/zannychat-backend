@@ -6,6 +6,8 @@ const path = require('node:path');
 const migration = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261213180000_group_call_moderation_lifecycle.sql'), 'utf8');
 const route = fs.readFileSync(path.join(__dirname, '../src/routes/groupCallModeration.js'), 'utf8');
 const mount = fs.readFileSync(path.join(__dirname, '../src/routes/groupCalls.js'), 'utf8');
+const cleanupJob = fs.readFileSync(path.join(__dirname, '../src/jobs/groupCallMediaCleanup.js'), 'utf8');
+const server = fs.readFileSync(path.join(__dirname, '../src/index.js'), 'utf8');
 
 test('group-call roles and lifecycle states include host, moderator, member, and removed', () => {
   assert.match(migration, /role IN \('host','moderator','member'\)/);
@@ -140,4 +142,14 @@ test('failed SFU removals remain visible to room managers and can be retried', (
   assert.match(route, /pendingRemovalParticipants/);
   assert.match(route, /media_removal_pending: false/);
   assert.match(route, /mediaRemovalPending: true/);
+});
+
+
+test('pending SFU removals are retried automatically with a lease and cleared only after confirmed disconnect', () => {
+  assert.match(cleanupJob, /retryPendingGroupCallRemovals/);
+  assert.match(cleanupJob, /MEDIA_REMOVAL_LEASE_MS/);
+  assert.match(cleanupJob, /media_removal_claimed_at/);
+  assert.match(cleanupJob, /media_removal_pending: false/);
+  assert.match(server, /retryPendingGroupCallRemovals\(\{ admin: supabaseAdmin, limit: 25 \}\)/);
+  assert.match(server, /setInterval\(tick, 30_000\)/);
 });
