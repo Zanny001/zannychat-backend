@@ -142,13 +142,17 @@ function startMediaParticipantHeartbeatCleanupWorker() {
 function startGroupCallMediaCleanupWorker() {
   const { supabaseAdmin } = require('./config/supabaseAdmin');
   if (!supabaseAdmin) return null;
-  const { cleanupEndedGroupCallMedia } = require('./jobs/groupCallMediaCleanup');
+  const { cleanupEndedGroupCallMedia, retryPendingGroupCallRemovals } = require('./jobs/groupCallMediaCleanup');
   let running = false;
   const tick = async () => {
     if (running) return;
     running = true;
     try {
       await cleanupEndedGroupCallMedia({ admin: supabaseAdmin, limit: 25 });
+      const pendingRemovals = await retryPendingGroupCallRemovals({ admin: supabaseAdmin, limit: 25 });
+      if (pendingRemovals.completed || pendingRemovals.failed) {
+        console.info('[group-calls] pending SFU participant removal retry', pendingRemovals);
+      }
     } catch (error) {
       console.error('[group-calls] background SFU teardown retry failed:', error.message || error);
     } finally {
