@@ -153,3 +153,15 @@ test('pending SFU removals are retried automatically with a lease and cleared on
   assert.match(server, /retryPendingGroupCallRemovals\(\{ admin: supabaseAdmin, limit: 25 \}\)/);
   assert.match(server, /setInterval\(tick, 30_000\)/);
 });
+
+
+test('pending speaker permission sync is retried automatically and cleared only after SFU reconciliation', () => {
+  assert.match(migration, /speaking_permission_pending boolean NOT NULL DEFAULT false/);
+  assert.match(migration, /speaking_permission_claimed_at timestamptz/);
+  assert.match(migration, /speaking_permission_pending = true/);
+  assert.match(route, /clearSpeakingPermissionPending/);
+  assert.match(cleanupJob, /retryPendingGroupCallSpeakingPermissions/);
+  assert.match(cleanupJob, /SPEAKING_PERMISSION_LEASE_MS/);
+  assert.match(cleanupJob, /speaking_permission_claimed_at/);
+  assert.match(server, /retryPendingGroupCallSpeakingPermissions\(\{ admin: supabaseAdmin, limit: 25 \}\)/);
+});
