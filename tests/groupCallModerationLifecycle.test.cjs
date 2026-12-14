@@ -132,3 +132,12 @@ test('mute persists the listener state so a reconnect cannot silently regain pub
   assert.match(migration, /SET can_speak = p_enabled/);
   assert.match(mount, /canPublish = participant\.can_speak !== false/);
 });
+
+
+test('failed SFU removals remain visible to room managers and can be retried', () => {
+  assert.match(migration, /ADD COLUMN IF NOT EXISTS media_removal_pending boolean NOT NULL DEFAULT false/);
+  assert.match(migration, /media_removal_pending = true/);
+  assert.match(route, /pendingRemovalParticipants/);
+  assert.match(route, /media_removal_pending: false/);
+  assert.match(route, /mediaRemovalPending: true/);
+});
