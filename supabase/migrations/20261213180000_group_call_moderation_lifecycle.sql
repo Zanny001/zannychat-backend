@@ -60,6 +60,8 @@ BEGIN
 
   IF NEW.status <> 'joined' THEN
     NEW.hand_raised_at := NULL;
+    NEW.speaking_permission_pending := false;
+    NEW.speaking_permission_claimed_at := NULL;
   END IF;
   RETURN NEW;
 END;
