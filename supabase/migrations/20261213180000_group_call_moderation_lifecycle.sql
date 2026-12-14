@@ -21,7 +21,9 @@ ALTER TABLE public.group_call_participants
   ADD COLUMN IF NOT EXISTS removal_reason text,
   ADD COLUMN IF NOT EXISTS can_speak boolean NOT NULL DEFAULT true,
   ADD COLUMN IF NOT EXISTS media_removal_pending boolean NOT NULL DEFAULT false,
-  ADD COLUMN IF NOT EXISTS media_removal_claimed_at timestamptz;
+  ADD COLUMN IF NOT EXISTS media_removal_claimed_at timestamptz,
+  ADD COLUMN IF NOT EXISTS speaking_permission_pending boolean NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS speaking_permission_claimed_at timestamptz;
 
 CREATE INDEX IF NOT EXISTS group_call_participants_hand_queue_idx
   ON public.group_call_participants(room_id, hand_raised_at)
@@ -375,7 +377,9 @@ BEGIN
      OR (v_actor_role = 'moderator' AND v_target_role <> 'member') THEN
     RAISE EXCEPTION 'the selected participant cannot have speaking permission changed' USING ERRCODE = '42501';
   END IF;
-  UPDATE public.group_call_participants SET can_speak = p_enabled
+  UPDATE public.group_call_participants
+     SET can_speak = p_enabled, speaking_permission_pending = true,
+         speaking_permission_claimed_at = NULL
    WHERE room_id = p_room_id AND user_id = p_target_user_id;
   RETURN p_enabled;
 END;
