@@ -38,7 +38,7 @@ router.get('/state', async (req, res) => {
     const access = await loadJoinedViewer(roomId, req.user.id);
     if (access.response) return res.status(access.response.status).json({ error: access.response.error });
     const { data: participants, error } = await supabaseAdmin.from('group_call_participants')
-      .select('user_id,role,status,joined_at,hand_raised_at')
+      .select('user_id,role,status,joined_at,hand_raised_at,can_speak')
       .eq('room_id', roomId).eq('status', 'joined')
       .order('hand_raised_at', { ascending: true, nullsFirst: false })
       .order('joined_at', { ascending: true });
@@ -215,11 +215,15 @@ router.post('/participants/:userId/speaking-permission', async (req, res) => {
     if (!canModerateTarget(access.viewer.role, targetAccess.target.role)) {
       return res.status(403).json({ error: 'Your room role cannot change this participant’s speaking permission' });
     }
+    const { data: persistedPermission, error: permissionError } = await supabaseAdmin.rpc('set_group_call_speaking_permission', {
+      p_room_id: roomId, p_actor_user_id: req.user.id, p_target_user_id: userId, p_enabled: enabled,
+    });
+    if (permissionError) return res.status(rpcStatus(permissionError)).json({ error: permissionError.message || 'Could not update speaking permission' });
     await updateRoomParticipantPermissions(access.room.room_name, userId, {
       canPublish: enabled, canSubscribe: true, canPublishData: false,
     });
     return res.json({
-      userId, canPublish: enabled,
+      userId, canPublish: persistedPermission === true,
       microphoneState: 'participant-controlled',
       note: enabled ? 'The participant may choose to turn on their microphone.' : 'Publishing is disabled at the room level.',
     });
