@@ -197,6 +197,38 @@ router.post('/participants/:userId/mute', async (req, res) => {
   }
 });
 
+
+router.post('/participants/:userId/speaking-permission', async (req, res) => {
+  const { roomId, userId } = req.params;
+  const enabled = req.body?.enabled;
+  if (!validId(roomId) || !validId(userId) || userId === req.user.id || typeof enabled !== 'boolean') {
+    return res.status(400).json({ error: 'Choose another participant and a valid speaking permission' });
+  }
+  try {
+    const access = await loadJoinedViewer(roomId, req.user.id);
+    if (access.response) return res.status(access.response.status).json({ error: access.response.error });
+    const targetAccess = await loadModerationTarget(roomId, userId);
+    if (targetAccess.response) return res.status(targetAccess.response.status).json({ error: targetAccess.response.error });
+    if (targetAccess.target.status !== 'joined') {
+      return res.status(409).json({ error: 'Only a connected participant can change speaking permission' });
+    }
+    if (!canModerateTarget(access.viewer.role, targetAccess.target.role)) {
+      return res.status(403).json({ error: 'Your room role cannot change this participant’s speaking permission' });
+    }
+    await updateRoomParticipantPermissions(access.room.room_name, userId, {
+      canPublish: enabled, canSubscribe: true, canPublishData: false,
+    });
+    return res.json({
+      userId, canPublish: enabled,
+      microphoneState: 'participant-controlled',
+      note: enabled ? 'The participant may choose to turn on their microphone.' : 'Publishing is disabled at the room level.',
+    });
+  } catch (error) {
+    console.error('[group-calls] SFU speaking permission update failed:', error?.message || error);
+    return res.status(502).json({ error: 'Could not update the participant’s speaking permission in the audio room' });
+  }
+});
+
 router.post('/participants/:userId/remove', async (req, res) => {
   const { roomId, userId } = req.params;
   if (!validId(roomId) || !validId(userId) || userId === req.user.id) {
