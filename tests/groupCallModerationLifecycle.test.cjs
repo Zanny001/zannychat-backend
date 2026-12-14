@@ -120,7 +120,7 @@ test('speaker/listener permission changes are enforced by LiveKit while micropho
 test('speaker permission is durable, role-authorized, and enforced again when a participant rejoins', () => {
   assert.match(migration, /ADD COLUMN IF NOT EXISTS can_speak boolean NOT NULL DEFAULT true/);
   assert.match(migration, /FUNCTION public\.set_group_call_speaking_permission/);
-  assert.match(migration, /UPDATE public\.group_call_participants SET can_speak = p_enabled/);
+  assert.match(migration, /SET can_speak = p_enabled, speaking_permission_pending = true/);
   assert.match(migration, /GRANT EXECUTE ON FUNCTION public\.set_group_call_speaking_permission\(uuid, uuid, uuid, boolean\) TO service_role/);
   assert.match(route, /p_enabled: enabled/);
   assert.match(mount, /select\('can_speak,status'\)/);
@@ -131,7 +131,7 @@ test('speaker permission is durable, role-authorized, and enforced again when a 
 test('mute persists the listener state so a reconnect cannot silently regain publishing rights', () => {
   assert.match(route, /p_enabled: false/);
   assert.match(route, /updateRoomParticipantPermissions/);
-  assert.match(migration, /SET can_speak = p_enabled/);
+  assert.match(migration, /SET can_speak = p_enabled, speaking_permission_pending = true/);
   assert.match(mount, /canPublish = participant\.can_speak !== false/);
 });
 
