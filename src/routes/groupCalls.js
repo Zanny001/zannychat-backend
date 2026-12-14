@@ -221,6 +221,7 @@ router.get('/history', async (req, res) => {
         && Date.parse(participant.invited_at) <= Date.now() - 2 * 60 * 1000;
       const neverJoined = !participant.joined_at && ['invited','left'].includes(participant.status);
       const status = participant.status === 'declined' ? 'declined'
+        : participant.status === 'removed' ? 'ended'
         : neverJoined && (room.status === 'ended' || invitationExpired) ? 'missed'
         : participant.status === 'left' || room.status === 'ended' ? 'ended'
         : participant.status === 'joined' ? 'active' : 'ringing';
