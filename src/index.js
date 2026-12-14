@@ -142,7 +142,7 @@ function startMediaParticipantHeartbeatCleanupWorker() {
 function startGroupCallMediaCleanupWorker() {
   const { supabaseAdmin } = require('./config/supabaseAdmin');
   if (!supabaseAdmin) return null;
-  const { cleanupEndedGroupCallMedia, retryPendingGroupCallRemovals } = require('./jobs/groupCallMediaCleanup');
+  const { cleanupEndedGroupCallMedia, retryPendingGroupCallRemovals, retryPendingGroupCallSpeakingPermissions } = require('./jobs/groupCallMediaCleanup');
   let running = false;
   const tick = async () => {
     if (running) return;
@@ -150,8 +150,12 @@ function startGroupCallMediaCleanupWorker() {
     try {
       await cleanupEndedGroupCallMedia({ admin: supabaseAdmin, limit: 25 });
       const pendingRemovals = await retryPendingGroupCallRemovals({ admin: supabaseAdmin, limit: 25 });
+      const pendingPermissions = await retryPendingGroupCallSpeakingPermissions({ admin: supabaseAdmin, limit: 25 });
       if (pendingRemovals.completed || pendingRemovals.failed) {
         console.info('[group-calls] pending SFU participant removal retry', pendingRemovals);
+      }
+      if (pendingPermissions.completed || pendingPermissions.failed) {
+        console.info('[group-calls] pending SFU speaking-permission retry', pendingPermissions);
       }
     } catch (error) {
       console.error('[group-calls] background SFU teardown retry failed:', error.message || error);
