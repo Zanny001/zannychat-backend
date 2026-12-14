@@ -105,3 +105,11 @@ test('moderators cannot mute or remove hosts or other moderators', () => {
   assert.match(migration, /v_actor_role = 'moderator' AND v_target_role <> 'member'/);
   assert.match(migration, /v_target_role = 'host'/);
 });
+
+
+test('speaker/listener permission changes are enforced by LiveKit while microphone activation stays participant-controlled', () => {
+  assert.match(route, /router\.post\('\/participants\/:userId\/speaking-permission'/);
+  assert.match(route, /canPublish: enabled, canSubscribe: true, canPublishData: false/);
+  assert.match(route, /microphoneState: 'participant-controlled'/);
+  assert.match(route, /Only a connected participant can change speaking permission/);
+});
