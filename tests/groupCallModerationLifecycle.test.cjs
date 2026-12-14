@@ -113,3 +113,14 @@ test('speaker/listener permission changes are enforced by LiveKit while micropho
   assert.match(route, /microphoneState: 'participant-controlled'/);
   assert.match(route, /Only a connected participant can change speaking permission/);
 });
+
+
+test('speaker permission is durable, role-authorized, and enforced again when a participant rejoins', () => {
+  assert.match(migration, /ADD COLUMN IF NOT EXISTS can_speak boolean NOT NULL DEFAULT true/);
+  assert.match(migration, /FUNCTION public\.set_group_call_speaking_permission/);
+  assert.match(migration, /UPDATE public\.group_call_participants SET can_speak = p_enabled/);
+  assert.match(migration, /GRANT EXECUTE ON FUNCTION public\.set_group_call_speaking_permission\(uuid, uuid, uuid, boolean\) TO service_role/);
+  assert.match(route, /p_enabled: enabled/);
+  assert.match(mount, /select\('can_speak,status'\)/);
+  assert.match(mount, /canPublish = participant\.can_speak !== false/);
+});
