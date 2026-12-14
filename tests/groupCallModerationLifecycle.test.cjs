@@ -165,3 +165,11 @@ test('pending speaker permission sync is retried automatically and cleared only 
   assert.match(cleanupJob, /speaking_permission_claimed_at/);
   assert.match(server, /retryPendingGroupCallSpeakingPermissions\(\{ admin: supabaseAdmin, limit: 25 \}\)/);
 });
+
+
+test('permission sync remains queued when the SFU participant is absent so stale tokens are corrected on reconnect', () => {
+  assert.match(cleanupJob, /if \(!participant\)/);
+  assert.match(cleanupJob, /speaking_permission_claimed_at: null/);
+  assert.match(cleanupJob, /summary\.waiting \+= 1/);
+  assert.match(cleanupJob, /retryPendingGroupCallSpeakingPermissions/);
+});
