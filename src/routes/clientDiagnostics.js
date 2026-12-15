@@ -50,6 +50,7 @@ router.post('/client-error', async (req, res) => {
     platform: ['web', 'ios', 'android', 'unknown'].includes(body.platform) ? body.platform : 'unknown',
     errorName: safeDiagnosticText(body.errorName || 'Error', 80).replace(/[^A-Za-z0-9_$.-]/g, '') || 'Error',
     message: safeDiagnosticText(body.message || 'Render failed', 500),
+    errorStack: safeDiagnosticText(body.errorStack || '', 3000),
     componentStack: safeDiagnosticText(body.componentStack || '', 1800),
     phase: body.phase === 'render' ? 'render' : 'unknown',
     occurredAt: typeof body.occurredAt === 'string' && Number.isFinite(Date.parse(body.occurredAt))
@@ -75,4 +76,6 @@ router.post('/client-error', async (req, res) => {
   return res.status(202).json({ accepted: true, persisted, eventId });
 });
 
+// Export the sanitizer on the router for focused privacy regression tests.
+router.safeDiagnosticText = safeDiagnosticText;
 module.exports = router;
