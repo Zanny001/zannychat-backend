@@ -15,12 +15,12 @@ function validId(value) {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(value || ''));
 }
 
-function tokenFor(user, roomName, config) {
+function tokenFor(user, roomName, config, { canPublish = true } = {}) {
   return createLiveKitToken({
     identity: user.id,
     name: user.user_metadata?.name || user.user_metadata?.full_name || 'ZannyChat member',
     room: roomName,
-    canPublish: true,
+    canPublish,
     canSubscribe: true,
     canPublishData: false,
     config,
@@ -221,6 +221,7 @@ router.get('/history', async (req, res) => {
         && Date.parse(participant.invited_at) <= Date.now() - 2 * 60 * 1000;
       const neverJoined = !participant.joined_at && ['invited','left'].includes(participant.status);
       const status = participant.status === 'declined' ? 'declined'
+        : participant.status === 'removed' ? 'ended'
         : neverJoined && (room.status === 'ended' || invitationExpired) ? 'missed'
         : participant.status === 'left' || room.status === 'ended' ? 'ended'
         : participant.status === 'joined' ? 'active' : 'ringing';
@@ -279,7 +280,15 @@ router.post('/:roomId/join', async (req, res) => {
       if (joinError.code === 'P0001') return res.status(404).json({ error: 'Group call is no longer active' });
       throw joinError;
     }
-    return res.json({ room, livekitUrl: config.url, token });
+    let canPublish = true;
+    if (!room.source_call_id) {
+      const { data: participant, error: participantError } = await supabaseAdmin.from('group_call_participants')
+        .select('can_speak,status').eq('room_id', roomId).eq('user_id', req.user.id).maybeSingle();
+      if (participantError) throw participantError;
+      if (!participant || participant.status !== 'joined') return res.status(403).json({ error: 'You are not an active participant in this room' });
+      canPublish = participant.can_speak !== false;
+    }
+    return res.json({ room, livekitUrl: config.url, token: tokenFor(req.user, room.room_name, config, { canPublish }) });
   } catch (error) {
     console.error('[group-calls] join failed:', error?.message || error);
     return res.status(503).json({ error: 'Could not join this group call' });
@@ -446,6 +455,9 @@ router.post('/:roomId/leave', async (req, res) => {
     if (heartbeatError) throw heartbeatError;
     return res.json({ left: true, roomEnded: roomEnded === true });
   } catch (error) {
+    if (error?.code === 'P0001' && /host must transfer ownership/i.test(error.message || '')) {
+      return res.status(409).json({ error: 'Transfer host ownership or end the call before leaving.' });
+    }
     console.error('[group-calls] leave failed:', error?.message || error);
     return res.status(503).json({ error: 'Could not leave this group call' });
   }
@@ -480,5 +492,7 @@ router.post('/:roomId/end', async (req, res) => {
     return res.status(503).json({ error: 'Could not end this group call' });
   }
 });
+
+router.use('/:roomId/moderation', require('./groupCallModeration'));
 
 module.exports = router;
