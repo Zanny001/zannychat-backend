@@ -24,19 +24,22 @@ function shape(row,invitees,userId){
 }
 router.get('/',async(req,res)=>{
  try{
+  const visibleAfter=new Date(Date.now()-240*60*1000).toISOString();
   const [owned,invited]=await Promise.all([
-   supabaseAdmin.from('scheduled_calls').select('*').eq('organizer_id',req.user.id).eq('status','scheduled').gt('starts_at',new Date().toISOString()).order('starts_at').limit(50),
+   supabaseAdmin.from('scheduled_calls').select('*').eq('organizer_id',req.user.id).eq('status','scheduled').gt('starts_at',visibleAfter).order('starts_at').limit(50),
    supabaseAdmin.from('scheduled_call_invitees').select('schedule_id').eq('user_id',req.user.id).in('status',['invited','accepted']).limit(100)
   ]);
   if(owned.error||invited.error)throw owned.error||invited.error;
   const ids=[...new Set([...(owned.data||[]).map(x=>x.id),...(invited.data||[]).map(x=>x.schedule_id)])];
   if(!ids.length)return res.json({scheduledCalls:[]});
   const [calls,participants]=await Promise.all([
-   supabaseAdmin.from('scheduled_calls').select('*').in('id',ids).eq('status','scheduled').gt('starts_at',new Date().toISOString()).order('starts_at'),
+   supabaseAdmin.from('scheduled_calls').select('*').in('id',ids).eq('status','scheduled').gt('starts_at',visibleAfter).order('starts_at'),
    supabaseAdmin.from('scheduled_call_invitees').select('schedule_id,user_id,status').in('schedule_id',ids)
   ]);
   if(calls.error||participants.error)throw calls.error||participants.error;
-  return res.json({scheduledCalls:(calls.data||[]).map(row=>shape(row,(participants.data||[]).filter(x=>x.schedule_id===row.id),req.user.id))});
+  const now=Date.now();
+  const visibleCalls=(calls.data||[]).filter(row=>Date.parse(row.starts_at)+Number(row.duration_minutes||60)*60000>now);
+  return res.json({scheduledCalls:visibleCalls.map(row=>shape(row,(participants.data||[]).filter(x=>x.schedule_id===row.id),req.user.id))});
  }catch(error){console.error('[scheduled-calls] list failed:',error?.message||error);return res.status(503).json({error:'Could not load scheduled calls'});}
 });
 router.post('/',async(req,res)=>{
@@ -55,6 +58,38 @@ router.post('/',async(req,res)=>{
   if(error){if(error.code==='42501')return res.status(403).json({error:'An invitee is unavailable for this call'});if(error.code==='54000')return res.status(429).json({error:'You have reached the upcoming scheduled-call limit'});if(error.code==='22023')return res.status(400).json({error:'Invalid scheduled call details'});throw error;}
   return res.status(201).json({scheduledCall:shape(data,invitees.map(user_id=>({user_id,status:'invited'})),req.user.id)});
  }catch(error){console.error('[scheduled-calls] create failed:',error?.message||error);return res.status(503).json({error:'Could not schedule this call'});}
+});
+router.post('/:scheduleId/start',async(req,res)=>{
+ const {scheduleId}=req.params;
+ if(!UUID.test(scheduleId))return res.status(400).json({error:'Invalid scheduled call id'});
+ try{
+  const {data:conversationId,error}=await supabaseAdmin.rpc('start_scheduled_call',{p_schedule_id:scheduleId,p_actor_id:req.user.id});
+  if(error){
+   if(error.code==='P0001')return res.status(409).json({error:'This call is not ready to start, has no accepted invitees, or is no longer available'});
+   if(error.code==='42501')return res.status(403).json({error:'Only the organizer or an accepted invitee can start this call'});
+   throw error;
+  }
+  if(!conversationId)return res.status(409).json({error:'The scheduled call could not be prepared'});
+  const {data:call,error:callError}=await supabaseAdmin.from('scheduled_calls')
+   .select('id,organizer_id,title,call_type,starts_at,duration_minutes,conversation_id')
+   .eq('id',scheduleId).eq('conversation_id',conversationId).maybeSingle();
+  if(callError)throw callError;
+  if(!call)return res.status(409).json({error:'The scheduled call is no longer available'});
+  const {data:activeRoom,error:roomError}=await supabaseAdmin.from('group_call_rooms')
+   .select('id,conversation_id,call_type,status')
+   .eq('conversation_id',conversationId).in('status',['ringing','active'])
+   .maybeSingle();
+  if(roomError)throw roomError;
+  if(activeRoom){
+   return res.json({scheduleId,conversationId,roomId:activeRoom.id,conversationName:call.title,
+    callType:activeRoom.call_type||call.call_type,startsAt:call.starts_at,durationMinutes:call.duration_minutes,roomReady:true});
+  }
+  if(req.user.id!==call.organizer_id){
+   return res.status(409).json({error:'The organizer has not started this scheduled call yet. Please wait for the call invitation.'});
+  }
+  return res.json({scheduleId,conversationId,conversationName:call.title,callType:call.call_type,
+   startsAt:call.starts_at,durationMinutes:call.duration_minutes,shouldCreateRoom:true});
+ }catch(error){console.error('[scheduled-calls] start failed:',error?.message||error);return res.status(503).json({error:'Could not prepare this scheduled call'});}
 });
 router.post('/:scheduleId/respond',async(req,res)=>{
  const {scheduleId}=req.params,status=req.body?.status;
