@@ -3,6 +3,7 @@ const migration=fs.readFileSync(path.join(__dirname,'../supabase/migrations/2026
 const startMigration=fs.readFileSync(path.join(__dirname,'../supabase/migrations/20261216205229_scheduled_call_start_join.sql'),'utf8');
 const cancelMigration=fs.readFileSync(path.join(__dirname,'../supabase/migrations/20261216205855_scheduled_call_cancel_after_start_guard.sql'),'utf8');
 const capacityMigration=fs.readFileSync(path.join(__dirname,'../supabase/migrations/20261216210502_scheduled_call_group_capacity_guard.sql'),'utf8');
+const startCapacityMigration=fs.readFileSync(path.join(__dirname,'../supabase/migrations/20261216211251_scheduled_call_start_capacity_guard.sql'),'utf8');
 const route=fs.readFileSync(path.join(__dirname,'../src/routes/scheduledCalls.js'),'utf8');
 const worker=fs.readFileSync(path.join(__dirname,'../src/jobs/scheduledCallDeliveries.js'),'utf8');
 const index=fs.readFileSync(path.join(__dirname,'../src/index.js'),'utf8');
@@ -40,4 +41,10 @@ test('scheduled group calls respect the 16-person group-call room capacity',()=>
  assert.match(capacityMigration,/cardinality\(v_ids\)>15/);
  assert.match(capacityMigration,/maximum 15 for a 16-person group call/);
  assert.match(route,/invitees\.length>15/);
+});
+
+test('legacy schedules cannot start with more accepted invitees than group-call capacity',()=>{
+ assert.match(startCapacityMigration,/v_invitee_count=0 OR v_invitee_count>15/);
+ assert.match(startCapacityMigration,/1 to 15 accepted invitees/);
+ assert.match(route,/exceeds 15 accepted invitees/);
 });

@@ -65,7 +65,7 @@ router.post('/:scheduleId/start',async(req,res)=>{
  try{
   const {data:conversationId,error}=await supabaseAdmin.rpc('start_scheduled_call',{p_schedule_id:scheduleId,p_actor_id:req.user.id});
   if(error){
-   if(error.code==='P0001')return res.status(409).json({error:'This call is not ready to start, has no accepted invitees, or is no longer available'});
+   if(error.code==='P0001')return res.status(409).json({error:'This call is outside its start window, has no accepted invitees, exceeds 15 accepted invitees, or is no longer available'});
    if(error.code==='42501')return res.status(403).json({error:'Only the organizer or an accepted invitee can start this call'});
    throw error;
   }
