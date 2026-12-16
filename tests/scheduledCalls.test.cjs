@@ -1,6 +1,7 @@
 const test=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');const path=require('node:path');
 const migration=fs.readFileSync(path.join(__dirname,'../supabase/migrations/20261216162309_scheduled_calls.sql'),'utf8');
 const startMigration=fs.readFileSync(path.join(__dirname,'../supabase/migrations/20261216205229_scheduled_call_start_join.sql'),'utf8');
+const cancelMigration=fs.readFileSync(path.join(__dirname,'../supabase/migrations/20261216205855_scheduled_call_cancel_after_start_guard.sql'),'utf8');
 const route=fs.readFileSync(path.join(__dirname,'../src/routes/scheduledCalls.js'),'utf8');
 const worker=fs.readFileSync(path.join(__dirname,'../src/jobs/scheduledCallDeliveries.js'),'utf8');
 const index=fs.readFileSync(path.join(__dirname,'../src/index.js'),'utf8');
@@ -25,4 +26,11 @@ test('scheduled calls provision one shared group conversation for organizer and 
  assert.ok(route.includes("in('status',['ringing','active'])"));
  assert.ok(route.includes('shouldCreateRoom:true'));
  assert.ok(route.includes('roomId:activeRoom.id'));
+});
+
+test('organizers cannot cancel a scheduled call after shared-call setup begins',()=>{
+ assert.match(cancelMigration,/AND started_at IS NULL/);
+ assert.match(cancelMigration,/REVOKE ALL ON FUNCTION public\.cancel_scheduled_call/);
+ assert.match(cancelMigration,/GRANT EXECUTE ON FUNCTION public\.cancel_scheduled_call\(uuid,uuid\) TO service_role/);
+ assert.match(route,/startedAt:row\.started_at\|\|null/);
 });
