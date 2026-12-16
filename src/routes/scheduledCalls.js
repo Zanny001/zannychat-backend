@@ -38,7 +38,7 @@ router.get('/',async(req,res)=>{
   ]);
   if(calls.error||participants.error)throw calls.error||participants.error;
   const now=Date.now();
-  const visibleCalls=(calls.data||[]).filter(row=>Date.parse(row.starts_at)+Number(row.duration_minutes||60)*60000>now);
+  const visibleCalls=(calls.data||[]).filter(row=>Date.parse(row.starts_at)+Number(row.duration_minutes||60)*60000>now&&(row.organizer_id===req.user.id||!row.started_at||(participants.data||[]).some(item=>item.schedule_id===row.id&&item.user_id===req.user.id&&item.status==='accepted')));
   return res.json({scheduledCalls:visibleCalls.map(row=>shape(row,(participants.data||[]).filter(x=>x.schedule_id===row.id),req.user.id))});
  }catch(error){console.error('[scheduled-calls] list failed:',error?.message||error);return res.status(503).json({error:'Could not load scheduled calls'});}
 });
@@ -95,7 +95,7 @@ router.post('/:scheduleId/respond',async(req,res)=>{
  const {scheduleId}=req.params,status=req.body?.status;
  if(!UUID.test(scheduleId)||!['accepted','declined'].includes(status)||Object.keys(req.body||{}).some(k=>k!=='status'))return res.status(400).json({error:'Invalid scheduled call response'});
  try{
-  const {data:call,error:callError}=await supabaseAdmin.from('scheduled_calls').select('organizer_id,title').eq('id',scheduleId).eq('status','scheduled').gt('starts_at',new Date().toISOString()).maybeSingle();
+  const {data:call,error:callError}=await supabaseAdmin.from('scheduled_calls').select('organizer_id,title').eq('id',scheduleId).eq('status','scheduled').is('started_at',null).gt('starts_at',new Date().toISOString()).maybeSingle();
   if(callError)throw callError;if(!call)return res.status(404).json({error:'Scheduled call invitation not found or no longer available'});
   const {data,error}=await supabaseAdmin.from('scheduled_call_invitees').update({status,updated_at:new Date().toISOString()}).eq('schedule_id',scheduleId).eq('user_id',req.user.id).eq('status','invited').select('schedule_id').maybeSingle();
   if(error)throw error;if(!data)return res.status(404).json({error:'Scheduled call invitation not found or already answered'});
