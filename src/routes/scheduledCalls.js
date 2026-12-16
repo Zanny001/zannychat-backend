@@ -20,7 +20,7 @@ async function loadCallInvitePrivacyContext(callerId,inviteeIds){
 }
 function shape(row,invitees,userId){
  const mine=invitees.find(item=>item.user_id===userId);
- return {id:row.id,organizerId:row.organizer_id,title:row.title,callType:row.call_type,startsAt:row.starts_at,timeZone:row.time_zone,durationMinutes:row.duration_minutes,status:row.status,myStatus:row.organizer_id===userId?'organizer':mine?.status||null,invitees:invitees.map(item=>({userId:item.user_id,status:item.status}))};
+ return {id:row.id,organizerId:row.organizer_id,title:row.title,callType:row.call_type,startsAt:row.starts_at,timeZone:row.time_zone,durationMinutes:row.duration_minutes,startedAt:row.started_at||null,status:row.status,myStatus:row.organizer_id===userId?'organizer':mine?.status||null,invitees:invitees.map(item=>({userId:item.user_id,status:item.status}))};
 }
 router.get('/',async(req,res)=>{
  try{
