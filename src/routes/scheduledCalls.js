@@ -68,11 +68,24 @@ router.post('/:scheduleId/start',async(req,res)=>{
   }
   if(!conversationId)return res.status(409).json({error:'The scheduled call could not be prepared'});
   const {data:call,error:callError}=await supabaseAdmin.from('scheduled_calls')
-   .select('id,title,call_type,starts_at,duration_minutes,conversation_id')
+   .select('id,organizer_id,title,call_type,starts_at,duration_minutes,conversation_id')
    .eq('id',scheduleId).eq('conversation_id',conversationId).maybeSingle();
   if(callError)throw callError;
   if(!call)return res.status(409).json({error:'The scheduled call is no longer available'});
-  return res.json({scheduleId,conversationId,conversationName:call.title,callType:call.call_type,startsAt:call.starts_at,durationMinutes:call.duration_minutes});
+  const {data:activeRoom,error:roomError}=await supabaseAdmin.from('group_call_rooms')
+   .select('id,conversation_id,call_type,status')
+   .eq('conversation_id',conversationId).in('status',['ringing','active'])
+   .maybeSingle();
+  if(roomError)throw roomError;
+  if(activeRoom){
+   return res.json({scheduleId,conversationId,roomId:activeRoom.id,conversationName:call.title,
+    callType:activeRoom.call_type||call.call_type,startsAt:call.starts_at,durationMinutes:call.duration_minutes,roomReady:true});
+  }
+  if(req.user.id!==call.organizer_id){
+   return res.status(409).json({error:'The organizer has not started this scheduled call yet. Please wait for the call invitation.'});
+  }
+  return res.json({scheduleId,conversationId,conversationName:call.title,callType:call.call_type,
+   startsAt:call.starts_at,durationMinutes:call.duration_minutes,shouldCreateRoom:true});
  }catch(error){console.error('[scheduled-calls] start failed:',error?.message||error);return res.status(503).json({error:'Could not prepare this scheduled call'});}
 });
 router.post('/:scheduleId/respond',async(req,res)=>{
