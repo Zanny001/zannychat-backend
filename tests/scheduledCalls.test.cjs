@@ -21,4 +21,8 @@ test('scheduled calls provision one shared group conversation for organizer and 
  assert.ok(route.includes("router.post('/:scheduleId/start'"));
  assert.ok(route.includes('p_schedule_id:scheduleId,p_actor_id:req.user.id'));
  assert.ok(route.includes('conversationId,conversationName:call.title,callType:call.call_type'));
+ assert.ok(route.includes("from('group_call_rooms')"));
+ assert.ok(route.includes("in('status',['ringing','active'])"));
+ assert.ok(route.includes('shouldCreateRoom:true'));
+ assert.ok(route.includes('roomId:activeRoom.id'));
 });
