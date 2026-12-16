@@ -56,6 +56,25 @@ router.post('/',async(req,res)=>{
   return res.status(201).json({scheduledCall:shape(data,invitees.map(user_id=>({user_id,status:'invited'})),req.user.id)});
  }catch(error){console.error('[scheduled-calls] create failed:',error?.message||error);return res.status(503).json({error:'Could not schedule this call'});}
 });
+router.post('/:scheduleId/start',async(req,res)=>{
+ const {scheduleId}=req.params;
+ if(!UUID.test(scheduleId))return res.status(400).json({error:'Invalid scheduled call id'});
+ try{
+  const {data:conversationId,error}=await supabaseAdmin.rpc('start_scheduled_call',{p_schedule_id:scheduleId,p_actor_id:req.user.id});
+  if(error){
+   if(error.code==='P0001')return res.status(409).json({error:'This call is not ready to start, has no accepted invitees, or is no longer available'});
+   if(error.code==='42501')return res.status(403).json({error:'Only the organizer or an accepted invitee can start this call'});
+   throw error;
+  }
+  if(!conversationId)return res.status(409).json({error:'The scheduled call could not be prepared'});
+  const {data:call,error:callError}=await supabaseAdmin.from('scheduled_calls')
+   .select('id,title,call_type,starts_at,duration_minutes,conversation_id')
+   .eq('id',scheduleId).eq('conversation_id',conversationId).maybeSingle();
+  if(callError)throw callError;
+  if(!call)return res.status(409).json({error:'The scheduled call is no longer available'});
+  return res.json({scheduleId,conversationId,conversationName:call.title,callType:call.call_type,startsAt:call.starts_at,durationMinutes:call.duration_minutes});
+ }catch(error){console.error('[scheduled-calls] start failed:',error?.message||error);return res.status(503).json({error:'Could not prepare this scheduled call'});}
+});
 router.post('/:scheduleId/respond',async(req,res)=>{
  const {scheduleId}=req.params,status=req.body?.status;
  if(!UUID.test(scheduleId)||!['accepted','declined'].includes(status)||Object.keys(req.body||{}).some(k=>k!=='status'))return res.status(400).json({error:'Invalid scheduled call response'});

@@ -9,3 +9,15 @@ test('schedule and delivery tables are RLS protected and RPCs service-only',()=>
 test('delivery claims are leased, retryable, block-aware and never auto-dial',()=>{assert.match(migration,/FOR UPDATE OF d SKIP LOCKED/);assert.match(migration,/d\.attempts<8/);assert.match(migration,/claimed_at<pg_catalog\.now\(\)-interval '5 minutes'/);assert.match(worker,/claim_scheduled_call_deliveries/);assert.doesNotMatch(worker,/create_call|start_call|livekit-token/i);});
 test('authenticated endpoints cover list, create, respond and organizer cancellation',()=>{assert.match(route,/router\.use\(requireAuth/);assert.match(route,/Intl\.DateTimeFormat/);assert.match(route,/router\.get\('\//);assert.match(route,/router\.post\('\//);assert.match(route,/router\.post\('\/:scheduleId\/respond'/);assert.match(route,/router\.delete\('\/:scheduleId'/);assert.match(route,/scheduled_call_cancelled/);assert.match(route,/notification_type','reminder'/);});
 test('scheduled delivery worker sends typed invite/reminder payloads and is mounted',()=>{assert.match(worker,/scheduled_call_invite/);assert.match(worker,/scheduled_call_reminder/);assert.match(worker,/status: 'sent'/);assert.match(index,/startScheduledCallDeliveryWorker\(\)/);});
+
+test('scheduled calls provision one shared group conversation for organizer and accepted invitees',()=>{
+ assert.match(migration,/ADD COLUMN conversation_id uuid REFERENCES public\.conversations/);
+ assert.match(migration,/CREATE FUNCTION public\.start_scheduled_call/);
+ assert.match(migration,/FOR UPDATE/);
+ assert.match(migration,/i\.status='accepted'/);
+ assert.match(migration,/v_call\.starts_at-interval '15 minutes'/);
+ assert.match(migration,/GRANT EXECUTE ON FUNCTION public\.start_scheduled_call\(uuid,uuid\) TO service_role/);
+ assert.match(route,/router\.post\('\/:scheduleId\/start'/);
+ assert.match(route,/p_schedule_id:scheduleId,p_actor_id:req\.user\.id/);
+ assert.match(route,/conversationId,conversationName:call\.title,callType:call\.call_type/);
+});
