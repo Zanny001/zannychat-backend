@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const migration = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261213180000_group_call_moderation_lifecycle.sql'), 'utf8');
+const migration = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261216161336_restore_group_call_moderation_lifecycle.sql'), 'utf8');
 const route = fs.readFileSync(path.join(__dirname, '../src/routes/groupCallModeration.js'), 'utf8');
 const mount = fs.readFileSync(path.join(__dirname, '../src/routes/groupCalls.js'), 'utf8');
 const cleanupJob = fs.readFileSync(path.join(__dirname, '../src/jobs/groupCallMediaCleanup.js'), 'utf8');
