@@ -12,13 +12,13 @@ test('authenticated endpoints cover list, create, respond and organizer cancella
 test('scheduled delivery worker sends typed invite/reminder payloads and is mounted',()=>{assert.match(worker,/scheduled_call_invite/);assert.match(worker,/scheduled_call_reminder/);assert.match(worker,/status:\s*'sent'/);assert.match(index,/startScheduledCallDeliveryWorker\(\)/);});
 
 test('scheduled calls provision one shared group conversation for organizer and accepted invitees',()=>{
- assert.match(startMigration,/ADD COLUMN conversation_id uuid REFERENCES public\\.conversations/);
- assert.match(startMigration,/CREATE FUNCTION public\\.start_scheduled_call/);
- assert.match(startMigration,/FOR UPDATE/);
- assert.match(startMigration,/i\\.status='accepted'/);
- assert.match(startMigration,/v_call\\.starts_at-interval '15 minutes'/);
- assert.match(startMigration,/GRANT EXECUTE ON FUNCTION public\\.start_scheduled_call\\(uuid,uuid\\) TO service_role/);
- assert.match(route,/router\\.post\\('\\/:scheduleId\\/start'/);
- assert.match(route,/p_schedule_id:scheduleId,p_actor_id:req\\.user\\.id/);
- assert.match(route,/conversationId,conversationName:call\\.title,callType:call\\.call_type/);
+ assert.ok(startMigration.includes('ADD COLUMN conversation_id uuid REFERENCES public.conversations'));
+ assert.ok(startMigration.includes('CREATE FUNCTION public.start_scheduled_call'));
+ assert.ok(startMigration.includes('FOR UPDATE'));
+ assert.ok(startMigration.includes("i.status='accepted'"));
+ assert.ok(startMigration.includes("v_call.starts_at-interval '15 minutes'"));
+ assert.ok(startMigration.includes('GRANT EXECUTE ON FUNCTION public.start_scheduled_call(uuid,uuid) TO service_role'));
+ assert.ok(route.includes("router.post('/:scheduleId/start'"));
+ assert.ok(route.includes('p_schedule_id:scheduleId,p_actor_id:req.user.id'));
+ assert.ok(route.includes('conversationId,conversationName:call.title,callType:call.call_type'));
 });
