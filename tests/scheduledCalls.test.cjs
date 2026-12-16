@@ -1,6 +1,6 @@
 const test=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');const path=require('node:path');
 const migration=fs.readFileSync(path.join(__dirname,'../supabase/migrations/20261216162309_scheduled_calls.sql'),'utf8');
-const startMigration=fs.readFileSync(path.join(__dirname,'../supabase/migrations/20261216183000_scheduled_call_start_join.sql'),'utf8');
+const startMigration=fs.readFileSync(path.join(__dirname,'../supabase/migrations/20261216205229_scheduled_call_start_join.sql'),'utf8');
 const route=fs.readFileSync(path.join(__dirname,'../src/routes/scheduledCalls.js'),'utf8');
 const worker=fs.readFileSync(path.join(__dirname,'../src/jobs/scheduledCallDeliveries.js'),'utf8');
 const index=fs.readFileSync(path.join(__dirname,'../src/index.js'),'utf8');
