@@ -24,19 +24,22 @@ function shape(row,invitees,userId){
 }
 router.get('/',async(req,res)=>{
  try{
+  const visibleAfter=new Date(Date.now()-240*60*1000).toISOString();
   const [owned,invited]=await Promise.all([
-   supabaseAdmin.from('scheduled_calls').select('*').eq('organizer_id',req.user.id).eq('status','scheduled').gt('starts_at',new Date().toISOString()).order('starts_at').limit(50),
+   supabaseAdmin.from('scheduled_calls').select('*').eq('organizer_id',req.user.id).eq('status','scheduled').gt('starts_at',visibleAfter).order('starts_at').limit(50),
    supabaseAdmin.from('scheduled_call_invitees').select('schedule_id').eq('user_id',req.user.id).in('status',['invited','accepted']).limit(100)
   ]);
   if(owned.error||invited.error)throw owned.error||invited.error;
   const ids=[...new Set([...(owned.data||[]).map(x=>x.id),...(invited.data||[]).map(x=>x.schedule_id)])];
   if(!ids.length)return res.json({scheduledCalls:[]});
   const [calls,participants]=await Promise.all([
-   supabaseAdmin.from('scheduled_calls').select('*').in('id',ids).eq('status','scheduled').gt('starts_at',new Date().toISOString()).order('starts_at'),
+   supabaseAdmin.from('scheduled_calls').select('*').in('id',ids).eq('status','scheduled').gt('starts_at',visibleAfter).order('starts_at'),
    supabaseAdmin.from('scheduled_call_invitees').select('schedule_id,user_id,status').in('schedule_id',ids)
   ]);
   if(calls.error||participants.error)throw calls.error||participants.error;
-  return res.json({scheduledCalls:(calls.data||[]).map(row=>shape(row,(participants.data||[]).filter(x=>x.schedule_id===row.id),req.user.id))});
+  const now=Date.now();
+  const visibleCalls=(calls.data||[]).filter(row=>Date.parse(row.starts_at)+Number(row.duration_minutes||60)*60000>now);
+  return res.json({scheduledCalls:visibleCalls.map(row=>shape(row,(participants.data||[]).filter(x=>x.schedule_id===row.id),req.user.id))});
  }catch(error){console.error('[scheduled-calls] list failed:',error?.message||error);return res.status(503).json({error:'Could not load scheduled calls'});}
 });
 router.post('/',async(req,res)=>{
