@@ -49,7 +49,7 @@ router.post('/',async(req,res)=>{
  const callType=body.callType,startsAt=typeof body.startsAt==='string'&&/(?:Z|[+-]\d{2}:\d{2})$/i.test(body.startsAt)?Date.parse(body.startsAt):NaN;
  const timeZone=typeof body.timeZone==='string'?body.timeZone:'',duration=body.durationMinutes??60,invitees=body.inviteeIds??[];
  let zoneValid=false;try{new Intl.DateTimeFormat('en-US',{timeZone}).format(new Date());zoneValid=true;}catch(_){}
- if(!title||title.length>80||!['audio','video'].includes(callType)||!Number.isFinite(startsAt)||startsAt<Date.now()+300000||startsAt>Date.now()+90*86400000||!zoneValid||!Number.isInteger(duration)||duration<5||duration>240||!Array.isArray(invitees)||invitees.length>30||invitees.some(id=>!UUID.test(String(id)))||new Set(invitees).size!==invitees.length||invitees.includes(req.user.id))return res.status(400).json({error:'Invalid scheduled call details or invitees'});
+ if(!title||title.length>80||!['audio','video'].includes(callType)||!Number.isFinite(startsAt)||startsAt<Date.now()+300000||startsAt>Date.now()+90*86400000||!zoneValid||!Number.isInteger(duration)||duration<5||duration>240||!Array.isArray(invitees)||invitees.length>15||invitees.some(id=>!UUID.test(String(id)))||new Set(invitees).size!==invitees.length||invitees.includes(req.user.id))return res.status(400).json({error:'Scheduled calls support up to 15 invitees (16 people including the organizer)'});
  try{
   const privacyContext=await loadCallInvitePrivacyContext(req.user.id,invitees);
   const privacy=evaluateCallInvitePrivacy({callerId:req.user.id,inviteeIds:invitees,...privacyContext});
