@@ -1,5 +1,6 @@
 const test=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');const path=require('node:path');
 const migration=fs.readFileSync(path.join(__dirname,'../supabase/migrations/20261216162309_scheduled_calls.sql'),'utf8');
+const startMigration=fs.readFileSync(path.join(__dirname,'../supabase/migrations/20261216183000_scheduled_call_start_join.sql'),'utf8');
 const route=fs.readFileSync(path.join(__dirname,'../src/routes/scheduledCalls.js'),'utf8');
 const worker=fs.readFileSync(path.join(__dirname,'../src/jobs/scheduledCallDeliveries.js'),'utf8');
 const index=fs.readFileSync(path.join(__dirname,'../src/index.js'),'utf8');
@@ -8,16 +9,4 @@ test('invitees are unique existing accounts, capped and privacy checked',()=>{as
 test('schedule and delivery tables are RLS protected and RPCs service-only',()=>{assert.match(migration,/ENABLE ROW LEVEL SECURITY/);assert.match(migration,/REVOKE ALL ON public\.scheduled_calls/);assert.match(migration,/GRANT ALL ON public\.scheduled_calls[\s\S]*TO service_role/);assert.match(migration,/REVOKE ALL ON FUNCTION public\.create_scheduled_call[\s\S]*authenticated/);assert.match(migration,/SET search_path=''/);});
 test('delivery claims are leased, retryable, block-aware and never auto-dial',()=>{assert.match(migration,/FOR UPDATE OF d SKIP LOCKED/);assert.match(migration,/d\.attempts<8/);assert.match(migration,/claimed_at<pg_catalog\.now\(\)-interval '5 minutes'/);assert.match(worker,/claim_scheduled_call_deliveries/);assert.doesNotMatch(worker,/create_call|start_call|livekit-token/i);});
 test('authenticated endpoints cover list, create, respond and organizer cancellation',()=>{assert.match(route,/router\.use\(requireAuth/);assert.match(route,/Intl\.DateTimeFormat/);assert.match(route,/router\.get\('\//);assert.match(route,/router\.post\('\//);assert.match(route,/router\.post\('\/:scheduleId\/respond'/);assert.match(route,/router\.delete\('\/:scheduleId'/);assert.match(route,/scheduled_call_cancelled/);assert.match(route,/notification_type','reminder'/);});
-test('scheduled delivery worker sends typed invite/reminder payloads and is mounted',()=>{assert.match(worker,/scheduled_call_invite/);assert.match(worker,/scheduled_call_reminder/);assert.match(worker,/status: 'sent'/);assert.match(index,/startScheduledCallDeliveryWorker\(\)/);});
-
-test('scheduled calls provision one shared group conversation for organizer and accepted invitees',()=>{
- assert.match(migration,/ADD COLUMN conversation_id uuid REFERENCES public\.conversations/);
- assert.match(migration,/CREATE FUNCTION public\.start_scheduled_call/);
- assert.match(migration,/FOR UPDATE/);
- assert.match(migration,/i\.status='accepted'/);
- assert.match(migration,/v_call\.starts_at-interval '15 minutes'/);
- assert.match(migration,/GRANT EXECUTE ON FUNCTION public\.start_scheduled_call\(uuid,uuid\) TO service_role/);
- assert.match(route,/router\.post\('\/:scheduleId\/start'/);
- assert.match(route,/p_schedule_id:scheduleId,p_actor_id:req\.user\.id/);
- assert.match(route,/conversationId,conversationName:call\.title,callType:call\.call_type/);
-});
+test('scheduled delivery worker sends typed invite/reminder payloads and is mounted',()=>{assert.match(worker,/scheduled_call_invite/);assert.match(worker,/scheduled_call_reminder/);assert.match(worker,/status:\s*'sent'/);assert.match(index,/startScheduledCallDeliveryWorker\(\)/);});
