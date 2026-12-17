@@ -9,7 +9,7 @@ const migration = fs.readFileSync(
 );
 
 test('numeric ZannyChat IDs are allocated for existing and newly registered accounts', () => {
-  assert.match(migration, /add column if not exists public\.profiles/i);
+  assert.match(migration, /add column if not exists zannychat_id/i);
   assert.match(migration, /profiles_zannychat_id_unique/i);
   assert.match(migration, /lpad\(floor\(random\(\) \* 10000000000\)/i);
   assert.match(migration, /where zannychat_id is null or btrim\(zannychat_id\) = ''/i);
