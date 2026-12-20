@@ -83,10 +83,10 @@ AS $$
     viewer_vote.option_index
   FROM target_poll
   CROSS JOIN LATERAL jsonb_array_elements_text(target_poll.options)
-    WITH ORDINALITY AS option(value, ordinality)
-  LEFT JOIN option_counts ON option_counts.option_index = option.ordinality - 1
+    WITH ORDINALITY AS poll_option(value, ordinality)
+  LEFT JOIN option_counts ON option_counts.option_index = poll_option.ordinality - 1
   LEFT JOIN viewer_vote ON true
-  ORDER BY option.ordinality;
+  ORDER BY poll_option.ordinality;
 $$;
 
 REVOKE ALL ON FUNCTION public.get_live_stream_poll_results(uuid, uuid) FROM PUBLIC, anon, authenticated;
