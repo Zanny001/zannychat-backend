@@ -5,7 +5,7 @@ const path = require('node:path');
 
 const route = fs.readFileSync(path.join(__dirname, '../src/routes/liveQuestions.js'), 'utf8');
 const index = fs.readFileSync(path.join(__dirname, '../src/index.js'), 'utf8');
-const migration = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261220143100_live_audience_questions.sql'), 'utf8');
+const migration = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261220134609_live_audience_questions.sql'), 'utf8');
 
 test('LIVE Q&A is authenticated, rate-limited and respects room visibility and membership', () => {
   assert.match(route, /router\.use\(requireAuth, makeLimiter/);
