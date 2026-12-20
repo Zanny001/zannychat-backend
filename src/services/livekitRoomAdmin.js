@@ -191,6 +191,26 @@ async function sendRoomData(roomName, payload, config = getRoomAdminConfig(), fe
   }, config, fetchImpl);
 }
 
+async function sendRoomCaption(roomName, text, language = 'und', config = getRoomAdminConfig(), fetchImpl) {
+  if (!/^z(?:gc|live)_[a-f0-9]{32}$/i.test(String(roomName || ''))) {
+    throw new Error('Invalid ZannyChat LiveKit room name');
+  }
+  const normalizedText = typeof text === 'string' ? text.trim() : '';
+  if (!normalizedText || normalizedText.length > 280) throw new Error('LIVE captions must be between 1 and 280 characters');
+  const normalizedLanguage = typeof language === 'string' && /^[a-zA-Z0-9-]{2,35}$/.test(language.trim()) ? language.trim() : 'und';
+  const expiresAt = Date.now() + 8000;
+  // Text is URI-encoded so the data packet remains ASCII-safe for web and native clients.
+  const serialized = JSON.stringify({ v: 1, type: 'caption', text: encodeURIComponent(normalizedText), language: normalizedLanguage, expiresAt });
+  if (Buffer.byteLength(serialized, 'utf8') > 2048) throw new Error('LIVE caption exceeds the room data limit');
+  await requestRoomService('SendData', {
+    room: roomName,
+    data: Buffer.from(serialized, 'utf8').toString('base64'),
+    kind: 'RELIABLE',
+    topic: 'zanny.live.caption.v1',
+  }, config, fetchImpl);
+  return { sent: true, expiresAt };
+}
+
 async function validateRoomAdminCredentials(config = getRoomAdminConfig(), fetchImpl) {
   if (!config) throw new Error('LiveKit room administration is not configured');
   try {
@@ -216,5 +236,6 @@ module.exports = {
   updateRoomParticipantAttributes,
   updateRoomParticipantPermissions,
   sendRoomData,
+  sendRoomCaption,
   validateRoomAdminCredentials,
 };
