@@ -26,7 +26,10 @@ test('Only creator and assigned moderators can answer or pin questions', () => {
   assert.match(route, /hasPinned && typeof req\.body\.pinned !== 'boolean'/);
 });
 
-test('LIVE Q&A records are private to the authenticated backend service', () => {
+test('LIVE Q&A does not expose asker identities and records stay private to the backend service', () => {
+  assert.match(route, /id: row.id, streamId: row.stream_id,/);
+  assert.doesNotMatch(route, /askerId: row\.asker_id/);
+  assert.match(route, /MAX_QUESTIONS_PER_STREAM = 100/);
   assert.match(migration, /ENABLE ROW LEVEL SECURITY/);
   assert.match(migration, /REVOKE ALL ON public\.live_stream_questions FROM PUBLIC, anon, authenticated/);
   assert.match(migration, /GRANT SELECT, INSERT, UPDATE, DELETE ON public\.live_stream_questions TO service_role/);
