@@ -76,6 +76,58 @@ router.get('/history', async (req, res) => {
 });
 
 
+
+router.get('/collection', async (req, res) => {
+  try {
+    const { data: transactions, error } = await supabaseAdmin.from('live_gift_transactions')
+      .select('id,stream_id,sender_id,recipient_id,gift_id,quantity,total_sparks,score_points,battle_id,created_at')
+      .or('sender_id.eq.' + req.user.id + ',recipient_id.eq.' + req.user.id)
+      .order('created_at', { ascending: false })
+      .limit(100);
+    if (error) throw error;
+
+    const userIds = [...new Set((transactions || [])
+      .flatMap((item) => [item.sender_id, item.recipient_id]).filter(Boolean))];
+    const giftIds = [...new Set((transactions || []).map((item) => item.gift_id).filter(Boolean))];
+    const [{ data: profiles, error: profilesError }, { data: gifts, error: giftsError }] = await Promise.all([
+      userIds.length
+        ? supabaseAdmin.from('profiles').select('id,name,avatar_color').in('id', userIds)
+        : Promise.resolve({ data: [], error: null }),
+      giftIds.length
+        ? supabaseAdmin.from('live_gift_catalog').select('gift_id,display_name,emoji').in('gift_id', giftIds)
+        : Promise.resolve({ data: [], error: null }),
+    ]);
+    if (profilesError) throw profilesError;
+    if (giftsError) throw giftsError;
+
+    const profilesById = new Map((profiles || []).map((item) => [item.id, item]));
+    const giftsById = new Map((gifts || []).map((item) => [item.gift_id, item]));
+    const entries = (transactions || []).map((item) => {
+      const sent = item.sender_id === req.user.id;
+      const counterpart = profilesById.get(sent ? item.recipient_id : item.sender_id);
+      const gift = giftsById.get(item.gift_id);
+      return {
+        id: item.id,
+        direction: sent ? 'sent' : 'received',
+        counterpartName: counterpart?.name || 'ZannyChat member',
+        counterpartAvatarColor: counterpart?.avatar_color || null,
+        giftName: gift?.display_name || item.gift_id,
+        emoji: gift?.emoji || '🎁',
+        quantity: item.quantity,
+        totalSparks: Number(item.total_sparks || 0),
+        scorePoints: Number(item.score_points || 0),
+        streamId: item.stream_id,
+        battleId: item.battle_id || null,
+        createdAt: item.created_at,
+      };
+    });
+    return res.json({ entries });
+  } catch (error) {
+    console.error('[live-gifts] personal gift collection lookup failed:', error?.message || error);
+    return res.status(503).json({ error: 'Your LIVE gift collection is temporarily unavailable' });
+  }
+});
+
 router.get('/stream/:streamId/recent', async (req, res) => {
   const streamId = req.params.streamId;
   if (!validUuid(streamId)) return res.status(400).json({ error: 'Invalid LIVE stream id' });
