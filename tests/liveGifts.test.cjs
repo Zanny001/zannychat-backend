@@ -200,3 +200,14 @@ test('committed LIVE gifts publish an opaque room feed invalidation once', () =>
   assert.ok(roomAdmin.includes("topic: 'zanny.live.feed.v1'"));
   assert.ok(roomAdmin.includes("type: 'feed_changed'"));
 });
+
+
+test('personal LIVE gift collection exposes only authenticated sent and received transaction facts', () => {
+  assert.match(route, /router\.get\('\/collection'/);
+  assert.match(route, /\.or\('sender_id\.eq\.' \+ req\.user\.id \+ ',recipient_id\.eq\.' \+ req\.user\.id\)/);
+  assert.match(route, /total_sparks,score_points/);
+  assert.match(route, /direction: sent \? 'sent' : 'received'/);
+  assert.match(route, /counterpartName:/);
+  assert.match(route, /\.limit\(100\)/);
+  assert.doesNotMatch(route.slice(route.indexOf("router.get('/collection'"), route.indexOf("router.get('/stream/:streamId/recent'")), /\.insert\(|\.update\(|\.delete\(/);
+});
