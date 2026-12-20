@@ -92,6 +92,7 @@ router.patch('/:questionId', async (req, res) => {
       update.answered_by = update.answer ? req.user.id : null;
     }
     if (hasPinned) update.pinned = req.body.pinned;
+    update.updated_at = new Date().toISOString();
     const { data, error } = await supabaseAdmin.from('live_stream_questions').update(update).eq('id', questionId)
       .select('id,stream_id,asker_id,question,status,answer,answered_at,pinned,created_at,updated_at').single();
     if (error) throw error;
