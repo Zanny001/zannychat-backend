@@ -5,7 +5,7 @@ const path = require('node:path');
 
 const route = fs.readFileSync(path.join(__dirname, '../src/routes/liveHighlights.js'), 'utf8');
 const index = fs.readFileSync(path.join(__dirname, '../src/index.js'), 'utf8');
-const migration = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261220140000_live_replay_highlights.sql'), 'utf8');
+const migration = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261220101935_live_replay_highlights.sql'), 'utf8');
 
 test('Replay highlights are authenticated and only replay owners can create or delete them', () => {
   assert.match(route, /router\.use\(requireAuth, makeLimiter/);
