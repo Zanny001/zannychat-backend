@@ -122,13 +122,16 @@ router.post('/:pollId/vote', async (req, res) => {
     if (!stream) return res.status(404).json({ error: 'LIVE stream not found' });
     if (stream.status !== 'live') return res.status(409).json({ error: 'This LIVE session has ended' });
     if (!await requireJoined(poll.stream_id, req.user.id)) return res.status(403).json({ error: 'Join this LIVE session before voting' });
-    if (poll.status !== 'active' || new Date(poll.ends_at).getTime() <= Date.now()) {
-      return res.status(409).json({ error: 'This poll is closed' });
-    }
     if (!Array.isArray(poll.options) || optionIndex >= poll.options.length) return res.status(400).json({ error: 'Choose a valid poll option' });
-    const { error: voteError } = await supabaseAdmin.from('live_stream_poll_votes')
-      .insert({ poll_id: poll.id, stream_id: poll.stream_id, user_id: req.user.id, option_index: optionIndex });
+    const { error: voteError } = await supabaseAdmin.rpc('cast_live_stream_poll_vote', {
+      p_poll_id: poll.id,
+      p_user_id: req.user.id,
+      p_option_index: optionIndex,
+    });
     if (voteError?.code === '23505') return res.status(409).json({ error: 'You have already voted in this poll' });
+    if (voteError?.code === 'P0001' || voteError?.message?.includes('POLL_CLOSED')) return res.status(409).json({ error: 'This poll is closed' });
+    if (voteError?.code === 'P0002') return res.status(404).json({ error: 'LIVE poll not found' });
+    if (voteError?.code === '22023') return res.status(400).json({ error: 'Choose a valid poll option' });
     if (voteError) throw voteError;
     return res.status(201).json({ voted: true, pollId: poll.id, optionIndex });
   } catch (error) {
