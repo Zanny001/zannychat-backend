@@ -30,19 +30,29 @@ async function getPollResults(poll, viewerId, streamIsLive = true) {
   const totalVotes = counts.reduce((sum, count) => sum + count, 0);
   const viewerOption = rows[0]?.viewer_option;
   const expired = poll.status === 'active' && (!streamIsLive || new Date(poll.ends_at).getTime() <= Date.now());
-  return {
+  const resolvedStatus = expired ? 'closed' : poll.status;
+  const result = {
     id: poll.id,
     streamId: poll.stream_id,
     question: poll.question,
+    kind: poll.kind === 'quiz' ? 'quiz' : 'poll',
     options: Array.isArray(poll.options) ? poll.options : [],
     counts,
     totalVotes,
     myVote: viewerOption === null || viewerOption === undefined ? null : Number(viewerOption),
-    status: expired ? 'closed' : poll.status,
+    status: resolvedStatus,
     createdAt: poll.created_at,
     endsAt: poll.ends_at,
     closedAt: poll.closed_at,
   };
+  if (poll.kind === 'quiz' && resolvedStatus === 'closed' && Number.isInteger(poll.correct_option_index)) {
+    const { count, error: scoreError } = await supabaseAdmin.from('live_stream_poll_votes')
+      .select('id', { count: 'exact', head: true }).eq('poll_id', poll.id).eq('option_index', poll.correct_option_index);
+    if (scoreError) throw scoreError;
+    result.correctOptionIndex = poll.correct_option_index;
+    result.correctAnswerCount = count || 0;
+  }
+  return result;
 }
 
 router.get('/stream/:streamId', async (req, res) => {
@@ -53,7 +63,7 @@ router.get('/stream/:streamId', async (req, res) => {
     if (!stream) return res.status(404).json({ error: 'LIVE stream not found' });
     if (!await canViewLiveReplay(stream, req.user.id)) return res.status(403).json({ error: 'You cannot view this LIVE interaction feed' });
     const { data: polls, error } = await supabaseAdmin.from('live_stream_polls')
-      .select('id,stream_id,creator_id,question,options,status,created_at,ends_at,closed_at')
+      .select('id,stream_id,creator_id,question,options,kind,correct_option_index,status,created_at,ends_at,closed_at')
       .eq('stream_id', streamId).order('created_at', { ascending: false }).limit(MAX_POLLS);
     if (error) throw error;
     const [results, canManage, participant] = await Promise.all([
@@ -73,10 +83,15 @@ router.post('/stream/:streamId', async (req, res) => {
   if (!validId(streamId)) return res.status(400).json({ error: 'Invalid LIVE stream id' });
   const question = typeof req.body?.question === 'string' ? req.body.question.trim() : '';
   const options = cleanOptions(req.body?.options);
+  const kind = req.body?.kind ?? 'poll';
+  const correctOptionIndex = Number(req.body?.correctOptionIndex);
   const requestedDuration = Number(req.body?.durationSeconds ?? 120);
   const durationSeconds = Number.isInteger(requestedDuration) ? requestedDuration : 0;
+  if (!['poll', 'quiz'].includes(kind)) return res.status(400).json({ error: 'Choose a valid audience interaction type' });
   if (!question || question.length > 180) return res.status(400).json({ error: 'Poll question must be between 1 and 180 characters' });
   if (!options) return res.status(400).json({ error: 'Provide between 2 and 5 unique options of up to 60 characters each' });
+  if (kind === 'quiz' && (!Number.isInteger(correctOptionIndex) || correctOptionIndex < 0 || !options || correctOptionIndex >= options.length)) return res.status(400).json({ error: 'Choose the correct answer for this quiz' });
+  if (kind === 'poll' && req.body?.correctOptionIndex !== undefined) return res.status(400).json({ error: 'Correct answers are only supported for quizzes' });
   if (durationSeconds < MIN_DURATION_SECONDS || durationSeconds > MAX_DURATION_SECONDS) {
     return res.status(400).json({ error: 'Poll duration must be between 15 and 600 seconds' });
   }
@@ -101,8 +116,8 @@ router.post('/stream/:streamId', async (req, res) => {
 
     const endsAt = new Date(now.getTime() + durationSeconds * 1000).toISOString();
     const { data: poll, error } = await supabaseAdmin.from('live_stream_polls')
-      .insert({ stream_id: streamId, creator_id: req.user.id, question, options, status: 'active', ends_at: endsAt })
-      .select('id,stream_id,creator_id,question,options,status,created_at,ends_at,closed_at').single();
+      .insert({ stream_id: streamId, creator_id: req.user.id, question, options, kind, correct_option_index: kind === 'quiz' ? correctOptionIndex : null, status: 'active', ends_at: endsAt })
+      .select('id,stream_id,creator_id,question,options,kind,correct_option_index,status,created_at,ends_at,closed_at').single();
     if (error?.code === '23505') return res.status(409).json({ error: 'A poll is already active in this LIVE session' });
     if (error) throw error;
     return res.status(201).json({ poll: await getPollResults(poll, req.user.id, true) });
