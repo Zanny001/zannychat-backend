@@ -37,8 +37,10 @@ CREATE INDEX IF NOT EXISTS live_stream_poll_votes_poll_idx
 ALTER TABLE public.live_stream_polls ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.live_stream_poll_votes ENABLE ROW LEVEL SECURITY;
 
-REVOKE ALL ON public.live_stream_polls FROM anon, authenticated;
-REVOKE ALL ON public.live_stream_poll_votes FROM anon, authenticated;
+REVOKE ALL ON public.live_stream_polls FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON public.live_stream_poll_votes FROM PUBLIC, anon, authenticated;
+REVOKE DELETE, TRUNCATE ON public.live_stream_polls FROM service_role;
+REVOKE UPDATE, DELETE, TRUNCATE ON public.live_stream_poll_votes FROM service_role;
 GRANT SELECT, INSERT, UPDATE ON public.live_stream_polls TO service_role;
 GRANT SELECT, INSERT ON public.live_stream_poll_votes TO service_role;
 
@@ -115,6 +117,21 @@ BEGIN
   END IF;
   IF target_poll.status <> 'active' OR target_poll.ends_at <= now() THEN
     RAISE EXCEPTION 'POLL_CLOSED' USING ERRCODE = 'P0001';
+  END IF;
+
+  PERFORM 1 FROM public.live_streams
+  WHERE id = target_poll.stream_id AND status = 'live'
+  FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'LIVE_ENDED' USING ERRCODE = 'P0003';
+  END IF;
+
+  PERFORM 1 FROM public.live_stream_participants
+  WHERE stream_id = target_poll.stream_id AND user_id = p_user_id
+    AND status = 'joined' AND left_at IS NULL
+  FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'NOT_JOINED' USING ERRCODE = 'P0004';
   END IF;
   IF p_option_index < 0 OR p_option_index >= jsonb_array_length(target_poll.options) THEN
     RAISE EXCEPTION 'INVALID_POLL_OPTION' USING ERRCODE = '22023';
