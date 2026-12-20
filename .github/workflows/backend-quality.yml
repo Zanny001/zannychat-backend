@@ -90,6 +90,7 @@ jobs:
         run: |
           yarn run test:live-streams
           yarn run test:live-questions
+          yarn run test:live-quizzes
           yarn run test:live-replay
 
       - name: Run LIVE monetization and payment integrity tests
