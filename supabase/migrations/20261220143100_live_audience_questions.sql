@@ -13,7 +13,7 @@ CREATE TABLE IF NOT EXISTS public.live_stream_questions (
   updated_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT live_stream_questions_answer_state CHECK (
     (status = 'open' AND answer IS NULL AND answered_at IS NULL AND answered_by IS NULL)
-    OR (status = 'answered' AND answer IS NOT NULL AND answered_at IS NOT NULL AND answered_by IS NOT NULL)
+    OR (status = 'answered' AND answer IS NOT NULL AND answered_at IS NOT NULL)
   )
 );
 
