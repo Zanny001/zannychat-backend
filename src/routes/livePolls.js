@@ -56,8 +56,12 @@ router.get('/stream/:streamId', async (req, res) => {
       .select('id,stream_id,creator_id,question,options,status,created_at,ends_at,closed_at')
       .eq('stream_id', streamId).order('created_at', { ascending: false }).limit(MAX_POLLS);
     if (error) throw error;
-    const results = await Promise.all((polls || []).map((poll) => getPollResults(poll, req.user.id)));
-    return res.json({ polls: results });
+    const [results, canManage, participant] = await Promise.all([
+      Promise.all((polls || []).map((poll) => getPollResults(poll, req.user.id))),
+      canModerateLive(stream, req.user.id),
+      requireJoined(streamId, req.user.id),
+    ]);
+    return res.json({ polls: results, canManage, canVote: Boolean(participant) });
   } catch (error) {
     console.error('[live-polls] list failed:', error?.message || error);
     return res.status(503).json({ error: 'LIVE polls are temporarily unavailable' });
