@@ -45,6 +45,8 @@ test('LIVE poll voting is atomic, append-only and limited to one vote per partic
 test('LIVE poll results are aggregated server-side and do not expose voter identities', () => {
   assert.match(route, /get_live_stream_poll_results/);
   assert.match(migration, /get_live_stream_poll_results/);
+  assert.match(migration, /poll_option\.ordinality/);
+  assert.doesNotMatch(migration, /option\.ordinality/);
   assert.match(migration, /GRANT EXECUTE ON FUNCTION public\.get_live_stream_poll_results\(uuid, uuid\) TO service_role/);
   assert.doesNotMatch(route, /res\.json\(\{[^}]*user_id/);
 });
