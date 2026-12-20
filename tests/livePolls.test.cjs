@@ -12,6 +12,8 @@ test('LIVE polls require authentication and use shared LIVE visibility, moderati
   assert.match(route, /router\.use\(requireAuth, makeLimiter/);
   assert.match(route, /canViewLiveReplay\(stream, req\.user\.id\)/);
   assert.match(route, /canManage, canVote: Boolean\(participant\)/);
+  assert.match(route, /stream\.status === 'live' \? canModerateLive/);
+  assert.match(route, /stream\.status === 'live' \? requireJoined/);
   assert.match(route, /canModerateLive\(stream, req\.user\.id\)/);
   assert.match(route, /requireJoined\(poll\.stream_id, req\.user\.id\)/);
   assert.match(streams, /module\.exports\.requireJoined = requireJoined/);
