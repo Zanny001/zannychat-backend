@@ -31,7 +31,11 @@ test('LIVE poll voting is atomic, append-only and limited to one vote per partic
   assert.match(migration, /live_stream_poll_votes_one_vote_per_user/);
   assert.match(migration, /FOR UPDATE/);
   assert.match(migration, /POLL_CLOSED/);
-  assert.match(migration, /REVOKE ALL ON public\.live_stream_poll_votes FROM anon, authenticated/);
+  assert.match(migration, /live_stream_participants/);
+  assert.match(migration, /LIVE_ENDED/);
+  assert.match(migration, /NOT_JOINED/);
+  assert.match(migration, /REVOKE ALL ON public\.live_stream_poll_votes FROM PUBLIC, anon, authenticated/);
+  assert.match(migration, /REVOKE UPDATE, DELETE, TRUNCATE ON public\.live_stream_poll_votes FROM service_role/);
 });
 
 test('LIVE poll results are aggregated server-side and do not expose voter identities', () => {
