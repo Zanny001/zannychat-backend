@@ -10,6 +10,7 @@ const migration = fs.readFileSync(new URL('../supabase/migrations/20261220113000
 test('LIVE polls require authentication and use shared LIVE visibility, moderation and joined-participant checks', () => {
   assert.match(route, /router\.use\(requireAuth, makeLimiter/);
   assert.match(route, /canViewLiveReplay\(stream, req\.user\.id\)/);
+  assert.match(route, /canManage, canVote: Boolean\(participant\)/);
   assert.match(route, /canModerateLive\(stream, req\.user\.id\)/);
   assert.match(route, /requireJoined\(poll\.stream_id, req\.user\.id\)/);
   assert.match(streams, /module\.exports\.requireJoined = requireJoined/);
