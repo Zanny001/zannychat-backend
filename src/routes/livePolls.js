@@ -84,7 +84,7 @@ router.post('/stream/:streamId', async (req, res) => {
   const question = typeof req.body?.question === 'string' ? req.body.question.trim() : '';
   const options = cleanOptions(req.body?.options);
   const kind = req.body?.kind ?? 'poll';
-  const correctOptionIndex = Number(req.body?.correctOptionIndex);
+  const correctOptionIndex = req.body?.correctOptionIndex;
   const requestedDuration = Number(req.body?.durationSeconds ?? 120);
   const durationSeconds = Number.isInteger(requestedDuration) ? requestedDuration : 0;
   if (!['poll', 'quiz'].includes(kind)) return res.status(400).json({ error: 'Choose a valid audience interaction type' });
