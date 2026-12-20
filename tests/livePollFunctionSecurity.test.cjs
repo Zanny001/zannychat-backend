@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const migration = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261220123000_live_poll_function_security.sql'), 'utf8');
+const migration = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261220100946_live_poll_function_security.sql'), 'utf8');
 
 test('LIVE poll RPCs execute as invoker with an empty search path', () => {
   assert.match(migration, /get_live_stream_poll_results\(uuid, uuid\) SECURITY INVOKER/);

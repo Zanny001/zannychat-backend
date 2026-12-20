@@ -6,7 +6,7 @@ const path = require('node:path');
 const route = fs.readFileSync(path.join(__dirname, '../src/routes/livePolls.js'), 'utf8');
 const streams = fs.readFileSync(path.join(__dirname, '../src/routes/liveStreams.js'), 'utf8');
 const index = fs.readFileSync(path.join(__dirname, '../src/index.js'), 'utf8');
-const migration = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261220113000_live_interaction_polls.sql'), 'utf8');
+const migration = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261220100933_live_interaction_polls.sql'), 'utf8');
 
 test('LIVE polls require authentication and use shared LIVE visibility, moderation and joined-participant checks', () => {
   assert.match(route, /router\.use\(requireAuth, makeLimiter/);
