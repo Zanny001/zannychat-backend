@@ -13,7 +13,7 @@ const MAX_OPEN_QUESTIONS_PER_USER = 5;
 
 function shape(row) {
   return {
-    id: row.id, streamId: row.stream_id, askerId: row.asker_id,
+    id: row.id, streamId: row.stream_id,
     question: row.question, status: row.status, answer: row.answer || null,
     answeredAt: row.answered_at || null, pinned: row.pinned === true,
     createdAt: row.created_at, updatedAt: row.updated_at,
@@ -52,10 +52,13 @@ router.post('/stream/:streamId', async (req, res) => {
     if (!stream) return res.status(404).json({ error: 'LIVE stream not found' });
     if (stream.status !== 'live') return res.status(409).json({ error: 'Questions can only be submitted during an active LIVE session' });
     if (!await requireJoined(streamId, req.user.id)) return res.status(403).json({ error: 'Join this LIVE session before asking a question' });
-    const { count, error: countError } = await supabaseAdmin.from('live_stream_questions')
-      .select('id', { count: 'exact', head: true }).eq('stream_id', streamId).eq('asker_id', req.user.id).eq('status', 'open');
-    if (countError) throw countError;
-    if ((count || 0) >= MAX_OPEN_QUESTIONS_PER_USER) return res.status(429).json({ error: 'You have reached the open-question limit for this LIVE session' });
+    const [streamCount, userCount] = await Promise.all([
+      supabaseAdmin.from('live_stream_questions').select('id', { count: 'exact', head: true }).eq('stream_id', streamId),
+      supabaseAdmin.from('live_stream_questions').select('id', { count: 'exact', head: true }).eq('stream_id', streamId).eq('asker_id', req.user.id).eq('status', 'open'),
+    ]);
+    if (streamCount.error || userCount.error) throw streamCount.error || userCount.error;
+    if ((streamCount.count || 0) >= MAX_QUESTIONS_PER_STREAM) return res.status(429).json({ error: 'This LIVE session has reached its question limit' });
+    if ((userCount.count || 0) >= MAX_OPEN_QUESTIONS_PER_USER) return res.status(429).json({ error: 'You have reached the open-question limit for this LIVE session' });
     const { data, error } = await supabaseAdmin.from('live_stream_questions')
       .insert({ stream_id: streamId, asker_id: req.user.id, question })
       .select('id,stream_id,asker_id,question,status,answer,answered_at,pinned,created_at,updated_at').single();
