@@ -4,7 +4,7 @@ const { requireAuth } = require('../middleware/requireAuth');
 const { makeLimiter } = require('../middleware/rateLimit');
 const { supabaseAdmin } = require('../config/supabaseAdmin');
 const { createLiveKitToken, getLiveKitConfig } = require('../services/livekitToken');
-const { listRoomParticipants, removeRoomParticipant, muteRoomParticipantTrack, updateRoomParticipantAttributes, updateRoomParticipantPermissions, deleteLiveKitRoom, sendRoomData } = require('../services/livekitRoomAdmin');
+const { listRoomParticipants, removeRoomParticipant, muteRoomParticipantTrack, updateRoomParticipantAttributes, updateRoomParticipantPermissions, deleteLiveKitRoom, sendRoomData, sendRoomCaption } = require('../services/livekitRoomAdmin');
 const { sendPushToUser } = require('../config/pushClient');
 const {
   getLiveReplayConfig,
@@ -24,6 +24,7 @@ const router = express.Router();
 router.use(requireAuth, makeLimiter({ windowMs: 60 * 1000, max: 90, error: 'LIVE actions are rate-limited.' }));
 
 const MAX_LIVE_STAGE_GUESTS = 5;
+const liveCaptionLimiter = makeLimiter({ windowMs: 60 * 1000, max: 15, error: 'Please slow down before sending another LIVE caption.' });
 const replayConfigValidationLimiter = makeLimiter({
   windowMs: 5 * 60 * 1000,
   max: 3,
@@ -1450,6 +1451,21 @@ router.get('/:streamId/comments', async (req, res) => {
   } catch (error) {
     console.error('[live] comments fetch failed:', error?.message || error);
     return res.status(503).json({ error: 'Could not load LIVE comments' });
+  }
+});
+
+router.post('/:streamId/captions', liveCaptionLimiter, async (req, res) => {
+  const stream = await getStream(req.params.streamId);
+  if (!stream || stream.status !== 'live') return res.status(409).json({ error: 'This LIVE session is not active.' });
+  if (!await canModerateLive(stream, req.user.id)) return res.status(403).json({ error: 'Only the creator or an appointed LIVE moderator can publish captions.' });
+  const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
+  if (!text || text.length > 280) return res.status(400).json({ error: 'A caption must be between 1 and 280 characters.' });
+  const language = typeof req.body?.language === 'string' ? req.body.language.trim() : 'und';
+  try {
+    const result = await sendRoomCaption(stream.room_name, text, language);
+    return res.json({ sent: true, expiresAt: result.expiresAt, stored: false });
+  } catch (error) {
+    return res.status(503).json({ error: error.message || 'LIVE captions could not be sent.' });
   }
 });
 
