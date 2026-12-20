@@ -22,7 +22,7 @@ test('LIVE Q&A validates bounded questions and limits open questions per partici
 
 test('Only creator and assigned moderators can answer or pin questions', () => {
   assert.match(route, /Only the LIVE creator or an assigned moderator can manage questions/);
-  assert.match(route, /answered_by = req\.user\.id/);
+  assert.match(route, /update\.answered_by = update\.answer \? req\.user\.id : null/);
   assert.match(route, /hasPinned && typeof req\.body\.pinned !== 'boolean'/);
 });
 
