@@ -8,7 +8,6 @@ const router = express.Router();
 router.use(requireAuth, makeLimiter({ windowMs: 60 * 1000, max: 60, error: 'LIVE interaction actions are rate-limited.' }));
 
 const MAX_POLLS = 10;
-const MAX_VOTES_TO_AGGREGATE = 5000;
 const MIN_DURATION_SECONDS = 15;
 const MAX_DURATION_SECONDS = 600;
 
@@ -20,21 +19,25 @@ function cleanOptions(value) {
   return options;
 }
 
-function buildPoll(poll, votes, viewerId) {
-  const options = Array.isArray(poll.options) ? poll.options : [];
-  const pollVotes = votes.filter((vote) => vote.poll_id === poll.id);
-  const counts = options.map((_, index) => pollVotes.filter((vote) => Number(vote.option_index) === index).length);
-  const now = Date.now();
-  const expired = poll.status === 'active' && new Date(poll.ends_at).getTime() <= now;
-  const myVote = pollVotes.find((vote) => vote.user_id === viewerId);
+async function getPollResults(poll, viewerId) {
+  const { data, error } = await supabaseAdmin.rpc('get_live_stream_poll_results', {
+    p_poll_id: poll.id,
+    p_viewer_id: viewerId,
+  });
+  if (error) throw error;
+  const rows = data || [];
+  const counts = rows.map((row) => Number(row.vote_count || 0));
+  const totalVotes = counts.reduce((sum, count) => sum + count, 0);
+  const viewerOption = rows[0]?.viewer_option;
+  const expired = poll.status === 'active' && new Date(poll.ends_at).getTime() <= Date.now();
   return {
     id: poll.id,
     streamId: poll.stream_id,
     question: poll.question,
-    options,
+    options: Array.isArray(poll.options) ? poll.options : [],
     counts,
-    totalVotes: counts.reduce((sum, count) => sum + count, 0),
-    myVote: myVote ? Number(myVote.option_index) : null,
+    totalVotes,
+    myVote: viewerOption === null || viewerOption === undefined ? null : Number(viewerOption),
     status: expired ? 'closed' : poll.status,
     createdAt: poll.created_at,
     endsAt: poll.ends_at,
@@ -53,14 +56,8 @@ router.get('/stream/:streamId', async (req, res) => {
       .select('id,stream_id,creator_id,question,options,status,created_at,ends_at,closed_at')
       .eq('stream_id', streamId).order('created_at', { ascending: false }).limit(MAX_POLLS);
     if (error) throw error;
-    const pollIds = (polls || []).map((poll) => poll.id);
-    const { data: votes, error: votesError } = pollIds.length
-      ? await supabaseAdmin.from('live_stream_poll_votes')
-        .select('poll_id,user_id,option_index').in('poll_id', pollIds).limit(MAX_VOTES_TO_AGGREGATE)
-      : { data: [], error: null };
-    if (votesError) throw votesError;
-    const safeVotes = votes || [];
-    return res.json({ polls: (polls || []).map((poll) => buildPoll(poll, safeVotes, req.user.id)) });
+    const results = await Promise.all((polls || []).map((poll) => getPollResults(poll, req.user.id)));
+    return res.json({ polls: results });
   } catch (error) {
     console.error('[live-polls] list failed:', error?.message || error);
     return res.status(503).json({ error: 'LIVE polls are temporarily unavailable' });
@@ -104,7 +101,7 @@ router.post('/stream/:streamId', async (req, res) => {
       .select('id,stream_id,creator_id,question,options,status,created_at,ends_at,closed_at').single();
     if (error?.code === '23505') return res.status(409).json({ error: 'A poll is already active in this LIVE session' });
     if (error) throw error;
-    return res.status(201).json({ poll: buildPoll(poll, [], req.user.id) });
+    return res.status(201).json({ poll: await getPollResults(poll, req.user.id) });
   } catch (error) {
     console.error('[live-polls] create failed:', error?.message || error);
     return res.status(503).json({ error: 'Could not create this LIVE poll' });
