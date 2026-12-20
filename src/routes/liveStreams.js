@@ -2023,3 +2023,8 @@ router.post('/:streamId/end', async (req, res) => {
 });
 
 module.exports = router;
+module.exports.getStream = getStream;
+module.exports.canViewLiveReplay = canViewLiveReplay;
+module.exports.canModerateLive = canModerateLive;
+module.exports.requireJoined = requireJoined;
+module.exports.validId = validId;
