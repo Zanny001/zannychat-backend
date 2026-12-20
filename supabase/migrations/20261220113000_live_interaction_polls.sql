@@ -46,3 +46,46 @@ COMMENT ON TABLE public.live_stream_polls IS
   'LIVE room polls. Access and moderation are enforced by authenticated backend routes.';
 COMMENT ON TABLE public.live_stream_poll_votes IS
   'Append-only LIVE poll votes. One vote per authenticated participant and poll.';
+
+
+-- Aggregate results inside Postgres so large rooms are never truncated by API row limits.
+CREATE OR REPLACE FUNCTION public.get_live_stream_poll_results(
+  p_poll_id uuid,
+  p_viewer_id uuid
+)
+RETURNS TABLE(option_index integer, vote_count bigint, viewer_option integer)
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  WITH target_poll AS (
+    SELECT id, options
+    FROM public.live_stream_polls
+    WHERE id = p_poll_id
+  ),
+  option_counts AS (
+    SELECT v.option_index, COUNT(*)::bigint AS vote_count
+    FROM public.live_stream_poll_votes v
+    WHERE v.poll_id = p_poll_id
+    GROUP BY v.option_index
+  ),
+  viewer_vote AS (
+    SELECT v.option_index
+    FROM public.live_stream_poll_votes v
+    WHERE v.poll_id = p_poll_id AND v.user_id = p_viewer_id
+    LIMIT 1
+  )
+  SELECT
+    (option.ordinality - 1)::integer,
+    COALESCE(option_counts.vote_count, 0),
+    viewer_vote.option_index
+  FROM target_poll
+  CROSS JOIN LATERAL jsonb_array_elements_text(target_poll.options)
+    WITH ORDINALITY AS option(value, ordinality)
+  LEFT JOIN option_counts ON option_counts.option_index = option.ordinality - 1
+  LEFT JOIN viewer_vote ON true
+  ORDER BY option.ordinality;
+$$;
+
+REVOKE ALL ON FUNCTION public.get_live_stream_poll_results(uuid, uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.get_live_stream_poll_results(uuid, uuid) TO service_role;
