@@ -131,8 +131,8 @@ router.post('/:pollId/vote', async (req, res) => {
     if (voteError?.code === '23505') return res.status(409).json({ error: 'You have already voted in this poll' });
     if (voteError?.code === 'P0001' || voteError?.message?.includes('POLL_CLOSED')) return res.status(409).json({ error: 'This poll is closed' });
     if (voteError?.code === 'P0002') return res.status(404).json({ error: 'LIVE poll not found' });
-    if (voteError?.code === 'P0003') return res.status(409).json({ error: 'This LIVE session has ended' });
-    if (voteError?.code === 'P0004') return res.status(403).json({ error: 'Join this LIVE session before voting' });
+    if (voteError?.code === 'P1001') return res.status(409).json({ error: 'This LIVE session has ended' });
+    if (voteError?.code === 'P1002') return res.status(403).json({ error: 'Join this LIVE session before voting' });
     if (voteError?.code === '22023') return res.status(400).json({ error: 'Choose a valid poll option' });
     if (voteError) throw voteError;
     return res.status(201).json({ voted: true, pollId: poll.id, optionIndex });
