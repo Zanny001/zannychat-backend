@@ -6,6 +6,7 @@ const path = require('node:path');
 const route = fs.readFileSync(path.join(__dirname, '../src/routes/liveHighlights.js'), 'utf8');
 const index = fs.readFileSync(path.join(__dirname, '../src/index.js'), 'utf8');
 const migration = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261220101935_live_replay_highlights.sql'), 'utf8');
+const immutableMigration = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261220102021_live_replay_highlights_immutable.sql'), 'utf8');
 
 test('Replay highlights are authenticated and only replay owners can create or delete them', () => {
   assert.match(route, /router\.use\(requireAuth, makeLimiter/);
@@ -26,6 +27,8 @@ test('Highlights are private metadata only and do not copy or expose replay file
   assert.match(migration, /ENABLE ROW LEVEL SECURITY/);
   assert.match(migration, /REVOKE ALL ON public\.live_replay_highlights FROM PUBLIC, anon, authenticated/);
   assert.match(migration, /GRANT SELECT, INSERT, DELETE ON public\.live_replay_highlights TO service_role/);
+  assert.match(immutableMigration, /REVOKE ALL ON public\.live_replay_highlights FROM service_role/);
+  assert.match(immutableMigration, /GRANT SELECT, INSERT, DELETE ON public\.live_replay_highlights TO service_role/);
   assert.doesNotMatch(route, /file_path|createSignedUrl|storage\.from/);
 });
 
