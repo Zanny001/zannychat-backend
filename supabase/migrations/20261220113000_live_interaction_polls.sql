@@ -123,7 +123,7 @@ BEGIN
   WHERE id = target_poll.stream_id AND status = 'live'
   FOR UPDATE;
   IF NOT FOUND THEN
-    RAISE EXCEPTION 'LIVE_ENDED' USING ERRCODE = 'P0003';
+    RAISE EXCEPTION 'LIVE_ENDED' USING ERRCODE = 'P1001';
   END IF;
 
   PERFORM 1 FROM public.live_stream_participants
@@ -131,7 +131,7 @@ BEGIN
     AND status = 'joined' AND left_at IS NULL
   FOR UPDATE;
   IF NOT FOUND THEN
-    RAISE EXCEPTION 'NOT_JOINED' USING ERRCODE = 'P0004';
+    RAISE EXCEPTION 'NOT_JOINED' USING ERRCODE = 'P1002';
   END IF;
   IF p_option_index < 0 OR p_option_index >= jsonb_array_length(target_poll.options) THEN
     RAISE EXCEPTION 'INVALID_POLL_OPTION' USING ERRCODE = '22023';
