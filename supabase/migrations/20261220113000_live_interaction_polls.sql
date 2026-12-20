@@ -78,7 +78,7 @@ AS $$
     LIMIT 1
   )
   SELECT
-    (option.ordinality - 1)::integer,
+    (poll_option.ordinality - 1)::integer,
     COALESCE(option_counts.vote_count, 0),
     viewer_vote.option_index
   FROM target_poll
