@@ -19,7 +19,7 @@ function cleanOptions(value) {
   return options;
 }
 
-async function getPollResults(poll, viewerId) {
+async function getPollResults(poll, viewerId, streamIsLive = true) {
   const { data, error } = await supabaseAdmin.rpc('get_live_stream_poll_results', {
     p_poll_id: poll.id,
     p_viewer_id: viewerId,
@@ -29,7 +29,7 @@ async function getPollResults(poll, viewerId) {
   const counts = rows.map((row) => Number(row.vote_count || 0));
   const totalVotes = counts.reduce((sum, count) => sum + count, 0);
   const viewerOption = rows[0]?.viewer_option;
-  const expired = poll.status === 'active' && new Date(poll.ends_at).getTime() <= Date.now();
+  const expired = poll.status === 'active' && (!streamIsLive || new Date(poll.ends_at).getTime() <= Date.now());
   return {
     id: poll.id,
     streamId: poll.stream_id,
@@ -105,7 +105,7 @@ router.post('/stream/:streamId', async (req, res) => {
       .select('id,stream_id,creator_id,question,options,status,created_at,ends_at,closed_at').single();
     if (error?.code === '23505') return res.status(409).json({ error: 'A poll is already active in this LIVE session' });
     if (error) throw error;
-    return res.status(201).json({ poll: await getPollResults(poll, req.user.id) });
+    return res.status(201).json({ poll: await getPollResults(poll, req.user.id, true) });
   } catch (error) {
     console.error('[live-polls] create failed:', error?.message || error);
     return res.status(503).json({ error: 'Could not create this LIVE poll' });
