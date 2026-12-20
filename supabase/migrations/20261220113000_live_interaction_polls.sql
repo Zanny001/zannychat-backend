@@ -89,3 +89,41 @@ $$;
 
 REVOKE ALL ON FUNCTION public.get_live_stream_poll_results(uuid, uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.get_live_stream_poll_results(uuid, uuid) TO service_role;
+
+
+-- Serialize voting against poll closure so a vote cannot slip in after a poll is ended.
+CREATE OR REPLACE FUNCTION public.cast_live_stream_poll_vote(
+  p_poll_id uuid,
+  p_user_id uuid,
+  p_option_index integer
+)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  target_poll public.live_stream_polls%ROWTYPE;
+BEGIN
+  SELECT * INTO target_poll
+  FROM public.live_stream_polls
+  WHERE id = p_poll_id
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'POLL_NOT_FOUND' USING ERRCODE = 'P0002';
+  END IF;
+  IF target_poll.status <> 'active' OR target_poll.ends_at <= now() THEN
+    RAISE EXCEPTION 'POLL_CLOSED' USING ERRCODE = 'P0001';
+  END IF;
+  IF p_option_index < 0 OR p_option_index >= jsonb_array_length(target_poll.options) THEN
+    RAISE EXCEPTION 'INVALID_POLL_OPTION' USING ERRCODE = '22023';
+  END IF;
+
+  INSERT INTO public.live_stream_poll_votes(poll_id, stream_id, user_id, option_index)
+  VALUES (target_poll.id, target_poll.stream_id, p_user_id, p_option_index);
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.cast_live_stream_poll_vote(uuid, uuid, integer) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.cast_live_stream_poll_vote(uuid, uuid, integer) TO service_role;
