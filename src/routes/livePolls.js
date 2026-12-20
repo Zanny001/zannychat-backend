@@ -57,9 +57,9 @@ router.get('/stream/:streamId', async (req, res) => {
       .eq('stream_id', streamId).order('created_at', { ascending: false }).limit(MAX_POLLS);
     if (error) throw error;
     const [results, canManage, participant] = await Promise.all([
-      Promise.all((polls || []).map((poll) => getPollResults(poll, req.user.id))),
-      canModerateLive(stream, req.user.id),
-      requireJoined(streamId, req.user.id),
+      Promise.all((polls || []).map((poll) => getPollResults(poll, req.user.id, stream.status === 'live'))),
+      stream.status === 'live' ? canModerateLive(stream, req.user.id) : false,
+      stream.status === 'live' ? requireJoined(streamId, req.user.id) : false,
     ]);
     return res.json({ polls: results, canManage, canVote: Boolean(participant) });
   } catch (error) {
